@@ -1,0 +1,406 @@
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { ChevronLeft, ChevronRight, Trash2, X, AlertCircle } from 'lucide-react';
+import {
+  toIsoDate,
+  getDateRange,
+  formatDateFull,
+  formatDateShort,
+  formatMonthTitle,
+  WEEKDAYS,
+} from '../utils/dateHelpers';
+import { STATUS_CONFIG } from '../constants/voting';
+import ResultCard from './ResultCard';
+
+export default function CalendarGrid({
+  surfaceClass,
+  currentMonth,
+  onChangeMonth,
+  currentUser,
+  votes,
+  dayStatsMap,
+  inspectedDate,
+  onInspectDate,
+  inspectedDayStats,
+  onApplyBatchVote,
+  onSwitchUser,
+  voteError,
+}) {
+  const [selectedDates, setSelectedDates] = useState([]);
+  const [dragPreviewDates, setDragPreviewDates] = useState([]);
+  const dragStartRef = useRef(null);
+  const dragCurrentRef = useRef(null);
+  const dragPreviewRef = useRef([]);
+  const hasDraggedRef = useRef(false);
+
+  // Auswahl beim Nutzerwechsel zurücksetzen
+  useEffect(() => {
+    setSelectedDates([]);
+    setDragPreviewDates([]);
+  }, [currentUser?.id]);
+
+  // Kalender-Zellen für den aktuellen Monat berechnen
+  const calendarCells = useMemo(() => {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const cells = [];
+
+    for (let i = 0; i < startOffset; i++) cells.push(null);
+    for (let day = 1; day <= daysInMonth; day++) {
+      cells.push({ day, iso: toIsoDate(year, month, day) });
+    }
+    return cells;
+  }, [currentMonth]);
+
+  // Drag-Handler
+  const handleCalendarPointerDown = (e, dateIso) => {
+    if (!currentUser) {
+      onInspectDate((prev) => (prev === dateIso ? null : dateIso));
+      return;
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    dragStartRef.current = dateIso;
+    dragCurrentRef.current = dateIso;
+    dragPreviewRef.current = [dateIso];
+    hasDraggedRef.current = false;
+    setDragPreviewDates([dateIso]);
+  };
+
+  const handleCalendarPointerMove = (e) => {
+    if (!dragStartRef.current || !currentUser) return;
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    const cell = target?.closest?.('[data-date]');
+    const hoveredIso = cell?.getAttribute('data-date');
+
+    if (hoveredIso && hoveredIso !== dragCurrentRef.current) {
+      hasDraggedRef.current = true;
+      dragCurrentRef.current = hoveredIso;
+      const range = getDateRange(dragStartRef.current, hoveredIso);
+      dragPreviewRef.current = range;
+      setDragPreviewDates(range);
+    }
+  };
+
+  const finishCalendarSelection = useCallback(() => {
+    if (!dragStartRef.current) return;
+    const startIso = dragStartRef.current;
+    const didDrag = hasDraggedRef.current;
+    const preview = dragPreviewRef.current;
+
+    dragStartRef.current = null;
+    dragCurrentRef.current = null;
+    dragPreviewRef.current = [];
+    hasDraggedRef.current = false;
+    setDragPreviewDates([]);
+
+    if (didDrag) {
+      setSelectedDates((prev) => Array.from(new Set([...prev, ...preview])).sort());
+    } else {
+      setSelectedDates((prev) =>
+        prev.includes(startIso) ? prev.filter((d) => d !== startIso) : [...prev, startIso].sort()
+      );
+    }
+  }, []);
+
+  // Globales Loslassen abfangen, damit Ziehen außerhalb des Rasters nicht hängenbleibt
+  useEffect(() => {
+    window.addEventListener('pointerup', finishCalendarSelection);
+    window.addEventListener('pointercancel', finishCalendarSelection);
+    return () => {
+      window.removeEventListener('pointerup', finishCalendarSelection);
+      window.removeEventListener('pointercancel', finishCalendarSelection);
+    };
+  }, [finishCalendarSelection]);
+
+  const handleVoteAction = (status) => {
+    if (selectedDates.length === 0) return;
+    const datesToUpdate = [...selectedDates];
+    setSelectedDates([]);
+    onApplyBatchVote(datesToUpdate, status);
+  };
+
+  const selectionSummary = useMemo(() => {
+    if (selectedDates.length === 0) return '';
+    if (selectedDates.length === 1) return formatDateFull(selectedDates[0]);
+    return `${selectedDates.length} Tage (${formatDateShort(selectedDates[0])} – ${formatDateShort(
+      selectedDates[selectedDates.length - 1]
+    )})`;
+  }, [selectedDates]);
+
+  const activeSelectionSet = useMemo(
+    () => new Set([...selectedDates, ...dragPreviewDates]),
+    [selectedDates, dragPreviewDates]
+  );
+
+  const hasExistingVotesInSelection = useMemo(() => {
+    if (!currentUser) return false;
+    return selectedDates.some((iso) => Boolean(votes[`${iso}_${currentUser.id}`]));
+  }, [currentUser, selectedDates, votes]);
+
+  const todayIso = toIsoDate(
+    new Date().getFullYear(),
+    new Date().getMonth(),
+    new Date().getDate()
+  );
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="font-pixel text-xs uppercase tracking-wider text-[#9E98B3]">
+          {currentUser ? `Kalender (${currentUser.name})` : 'Gruppenkalender'}
+        </h2>
+        {currentUser && (
+          <button
+            type="button"
+            onClick={onSwitchUser}
+            className="text-xs text-[#9E98B3] hover:text-amber-300 underline decoration-amber-400/40 underline-offset-4 transition"
+          >
+            Wechseln
+          </button>
+        )}
+      </div>
+
+      {voteError && (
+        <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-400/30 rounded-lg px-3 py-2 flex items-center gap-1.5">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" /> {voteError}
+        </p>
+      )}
+
+      <div
+        className={`${surfaceClass} p-4 rounded-lg space-y-3.5 select-none shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}
+      >
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Vorheriger Monat"
+            onClick={() =>
+              onChangeMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
+            }
+            className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-2">
+            <span className="font-pixel text-sm sm:text-base capitalize text-[#EDE8DF]">
+              {formatMonthTitle(currentMonth)}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                onChangeMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+              }
+              className="font-pixel text-[10px] px-2 py-0.5 rounded-md bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+            >
+              Heute
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Nächster Monat"
+            onClick={() =>
+              onChangeMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
+            }
+            className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        {currentUser && (
+          <p className="text-[11px] text-[#9E98B3] text-center bg-[#0D0C14]/75 border border-amber-200/10 py-1.5 px-2.5 rounded-lg">
+            Mit dem Finger über mehrere Tage ziehen oder einzelne Tage antippen
+          </p>
+        )}
+
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {WEEKDAYS.map((dayName) => (
+            <div
+              key={dayName}
+              className="font-pixel text-[10px] uppercase text-[#9E98B3] py-1"
+            >
+              {dayName}
+            </div>
+          ))}
+        </div>
+
+        <div
+          onPointerMove={handleCalendarPointerMove}
+          style={{ touchAction: currentUser ? 'none' : 'auto' }}
+          className="grid grid-cols-7 gap-1.5"
+        >
+          {calendarCells.map((cell, idx) => {
+            if (!cell) {
+              return <div key={`empty-${idx}`} className="aspect-square" />;
+            }
+
+            const { day, iso } = cell;
+            const myVote = currentUser ? votes[`${iso}_${currentUser.id}`] : null;
+            const myCfg = myVote ? STATUS_CONFIG[myVote] : null;
+            const isSelected = activeSelectionSet.has(iso);
+            const isInspected = !currentUser && inspectedDate === iso;
+            const isToday = iso === todayIso;
+            const stats = dayStatsMap[iso];
+
+            return (
+              <button
+                key={iso}
+                type="button"
+                data-date={iso}
+                aria-label={formatDateFull(iso)}
+                aria-pressed={isSelected}
+                onPointerDown={(e) => handleCalendarPointerDown(e, iso)}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!currentUser) {
+                      onInspectDate((prev) => (prev === iso ? null : iso));
+                    } else {
+                      setSelectedDates((prev) =>
+                        prev.includes(iso)
+                          ? prev.filter((d) => d !== iso)
+                          : [...prev, iso].sort()
+                      );
+                    }
+                  }
+                }}
+                className={`relative aspect-square rounded-lg border flex flex-col items-center justify-between p-1 transition ${
+                  isSelected
+                    ? 'bg-amber-500 text-[#12111C] border-amber-300 ring-2 ring-amber-400/50 scale-[1.03] z-10 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                    : isInspected
+                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                    : myCfg
+                    ? myCfg.dayClass
+                    : 'bg-[#0D0C14]/65 border-amber-200/10 text-[#EDE8DF] hover:bg-[#222034]/80 hover:border-amber-200/25'
+                }`}
+              >
+                <span
+                  className={`text-xs font-bold leading-none mt-0.5 ${
+                    isToday && !isSelected
+                      ? 'underline decoration-amber-400 decoration-2 underline-offset-2'
+                      : ''
+                  }`}
+                >
+                  {day}
+                </span>
+
+                {stats ? (
+                  <div className="flex items-center gap-0.5 mb-0.5">
+                    {stats.isPerfect ? (
+                      <span
+                        className={`w-2 h-2 rounded-xs ${
+                          isSelected ? 'bg-[#12111C]' : 'bg-emerald-400'
+                        }`}
+                        title="100% Match"
+                      />
+                    ) : (
+                      <>
+                        {stats.preferred > 0 && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-xs ${
+                              isSelected ? 'bg-[#12111C]' : 'bg-emerald-400'
+                            }`}
+                          />
+                        )}
+                        {stats.maybe > 0 && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-xs ${
+                              isSelected ? 'bg-[#12111C]/70' : 'bg-amber-400'
+                            }`}
+                          />
+                        )}
+                        {stats.unavailable > 0 && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-xs ${
+                              isSelected ? 'bg-rose-950' : 'bg-rose-400'
+                            }`}
+                          />
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <span className="h-2" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Legende */}
+        <div className="pt-2.5 border-t border-amber-200/10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#9E98B3]">
+          {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+            <span key={key} className="inline-flex items-center gap-1.5">
+              <span className={`w-2.5 h-2.5 rounded-xs ${cfg.dotClass}`} />
+              {cfg.label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* AKTIONSLEISTE FÜR AUSGEWÄHLTE ZEITSPANNE */}
+      {currentUser && selectedDates.length > 0 && (
+        <div className="sticky bottom-3 z-20 bg-[#141320]/95 backdrop-blur-md p-4 rounded-lg border border-amber-400/60 shadow-[0_14px_40px_rgba(0,0,0,0.65),0_0_20px_rgba(245,158,11,0.12)] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="font-pixel text-[10px] uppercase tracking-wider text-amber-400">
+                Ausgewählte Zeitspanne
+              </span>
+              <div className="font-bold text-sm text-[#EDE8DF]">{selectionSummary}</div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {hasExistingVotesInSelection && (
+                <button
+                  type="button"
+                  onClick={() => handleVoteAction(null)}
+                  title="Auswahl im Kalender löschen"
+                  className="p-2 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-rose-300 hover:border-rose-400/40 transition"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedDates([])}
+                aria-label="Auswahl aufheben"
+                className="p-2 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] hover:border-amber-200/35 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {Object.entries(STATUS_CONFIG).map(([key, cfg]) => {
+              const Icon = cfg.icon;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleVoteAction(key)}
+                  className={`py-2.5 px-2 rounded-lg border font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1 transition active:translate-y-[1px] ${cfg.activeClass}`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cfg.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {inspectedDayStats && (
+        <ResultCard
+          item={inspectedDayStats}
+          isTop={false}
+          isPerfect={inspectedDayStats.isPerfect}
+        />
+      )}
+    </section>
+  );
+}

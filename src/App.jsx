@@ -1,0 +1,1011 @@
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import {
+  Calendar, Users, Share2, Check, Sparkles, AlertCircle,
+  CloudRain, Sunset, Trophy, Loader2, RefreshCw, Filter
+} from 'lucide-react';
+import { supabase } from './supabaseClient';
+import {
+  generateSlug,
+  parseIsoDate,
+  toIsoDate,
+  toMonthKey,
+  parseMonthKey,
+  formatDateFull,
+} from './utils/dateHelpers';
+import { DEMO_SPACE } from './constants/voting';
+import TwilightBackground from './components/TwilightBackground';
+import CreateSpaceForm from './components/CreateSpaceForm';
+import CalendarGrid from './components/CalendarGrid';
+import MyDaysSummary from './components/MyDaysSummary';
+import ResultCard from './components/ResultCard';
+
+const SERVER_ERRORS = {
+  bad_pin: 'Falsche Gruppen-PIN.',
+  locked: 'Zu viele falsche PIN-Versuche. Bitte in 15 Minuten erneut versuchen.',
+  not_found: 'Dieser Space existiert nicht mehr.',
+  unknown_participant: 'Bitte melde dich neu an.',
+};
+
+// Antwort von get_space / create_space in den UI-State übersetzen
+const toSpace = (data) => {
+  const votes = {};
+  data.votes.forEach((v) => {
+    votes[`${v.date_iso}_${v.participant_id}`] = v.status;
+  });
+  return {
+    id: data.id,
+    isDemo: false,
+    slug: data.slug,
+    title: data.title,
+    description: data.description || '',
+    hasPin: data.has_pin,
+    startMonth: data.start_month,
+    participants: data.participants,
+    votes,
+  };
+};
+
+const readSavedPin = (slug) => {
+  try {
+    return JSON.parse(localStorage.getItem(`tf_user_${slug}`))?.pin || '';
+  } catch {
+    return '';
+  }
+};
+
+export default function TerminfinderApp() {
+  const [darkMode, setDarkMode] = useState(true);
+  const [view, setView] = useState('vote'); // 'create' | 'vote'
+  const [space, setSpace] = useState(DEMO_SPACE);
+  const [loadingSpace, setLoadingSpace] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [notFoundSlug, setNotFoundSlug] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [voteError, setVoteError] = useState('');
+  const [createError, setCreateError] = useState('');
+
+  // Kalender-Monatsansicht & Tag-Inspektion (für Gäste)
+  const [currentMonth, setCurrentMonth] = useState(() =>
+    parseMonthKey(DEMO_SPACE.startMonth)
+  );
+  const [inspectedDate, setInspectedDate] = useState(null);
+  const [onlyMyAvailable, setOnlyMyAvailable] = useState(false);
+
+  // Aktueller Nutzer im Space
+  const [currentUser, setCurrentUser] = useState(null);
+  const [nameInput, setNameInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const copyTimeoutRef = useRef(null);
+
+  const activeSlugRef = useRef(null); // Space, den der Nutzer gerade sehen will
+  const requestIdRef = useRef(0); // nur die neueste Anfrage darf den State setzen
+  const loadingRef = useRef(false);
+  const writeQueueRef = useRef(Promise.resolve());
+  const writeCountRef = useRef(0);
+  const syncedVotesRef = useRef({}); // zuletzt vom Server bestätigte Stimmen
+  const channelRef = useRef(null);
+
+  // Schreibzugriffe nacheinander ausführen, damit sie sich nicht überholen
+  const runWrite = useCallback((task) => {
+    writeCountRef.current += 1;
+    const result = writeQueueRef.current.then(task);
+    writeQueueRef.current = result.catch(() => {});
+    return result;
+  }, []);
+
+  // Andere offene Geräte bitten, neu zu laden (enthält keine Daten)
+  const notifyOthers = useCallback((spaceId) => {
+    const live = channelRef.current;
+    if (live?.spaceId === spaceId) {
+      live.channel.send({ type: 'broadcast', event: 'changed', payload: {} });
+    }
+  }, []);
+
+  // Space aus Supabase anhand des Slugs laden.
+  // silent: Aktualisierung im Hintergrund, ohne Spinner und ohne Fehlerseite
+  const fetchSpaceBySlug = useCallback(async (slug, { resetMonth = true, silent = false } = {}) => {
+    if (silent) {
+      if (slug !== activeSlugRef.current || loadingRef.current) return;
+    } else {
+      activeSlugRef.current = slug;
+    }
+    const requestId = ++requestIdRef.current;
+    const isOutdated = () => requestId !== requestIdRef.current;
+
+    if (!slug) {
+      loadingRef.current = false;
+      setLoadingSpace(false);
+      setSpace(DEMO_SPACE);
+      setNotFoundSlug(null);
+      setLoadError('');
+      if (resetMonth) setCurrentMonth(parseMonthKey(DEMO_SPACE.startMonth));
+      return;
+    }
+
+    if (!silent) {
+      loadingRef.current = true;
+      setLoadingSpace(true);
+      setNotFoundSlug(null);
+      setLoadError('');
+    }
+
+    try {
+      // Erst eigene offene Schreibzugriffe abwarten
+      let queue;
+      do {
+        queue = writeQueueRef.current;
+        await queue;
+      } while (queue !== writeQueueRef.current);
+      const writesAtStart = writeCountRef.current;
+
+      const { data, error } = await supabase.rpc('get_space', { p_slug: slug });
+      if (error) throw error;
+      if (isOutdated()) return;
+      // Inzwischen selbst etwas geändert: der Schreibzugriff lädt danach neu
+      if (silent && writesAtStart !== writeCountRef.current) return;
+
+      if (!data) {
+        setNotFoundSlug(slug);
+        return;
+      }
+
+      const nextSpace = toSpace(data);
+      syncedVotesRef.current = nextSpace.votes;
+      setSpace(nextSpace);
+      setNotFoundSlug(null);
+      setLoadError('');
+
+      if (resetMonth) setCurrentMonth(parseMonthKey(nextSpace.startMonth));
+    } catch (err) {
+      console.error('Fehler beim Laden des Spaces:', err);
+      if (!silent && !isOutdated()) {
+        setLoadError('Space konnte nicht geladen werden. Prüfe deine Internetverbindung.');
+      }
+    } finally {
+      if (!silent && !isOutdated()) {
+        loadingRef.current = false;
+        setLoadingSpace(false);
+      }
+    }
+  }, []);
+
+  const resetToDemoSpace = () => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete('space');
+    window.history.pushState({}, '', nextUrl.toString());
+    fetchSpaceBySlug(null, { resetMonth: true });
+  };
+
+  // Beim ersten Laden & bei Browser Zurück/Vorwärts URL prüfen
+  useEffect(() => {
+    const loadFromUrl = () => {
+      const slug = new URLSearchParams(window.location.search).get('space');
+      fetchSpaceBySlug(slug, { resetMonth: true });
+    };
+
+    loadFromUrl();
+    window.addEventListener('popstate', loadFromUrl);
+    return () => window.removeEventListener('popstate', loadFromUrl);
+  }, [fetchSpaceBySlug]);
+
+  // Live-Synchronisierung via Supabase Realtime (Broadcast)
+  useEffect(() => {
+    if (!space?.id || space.isDemo) return;
+
+    const refresh = () => fetchSpaceBySlug(space.slug, { resetMonth: false, silent: true });
+    const channel = supabase
+      .channel(`space-live-${space.id}`)
+      .on('broadcast', { event: 'changed' }, refresh)
+      .subscribe((status) => {
+        // auch nach Verbindungsabbrüchen den aktuellen Stand holen
+        if (status === 'SUBSCRIBED') refresh();
+      });
+    channelRef.current = { spaceId: space.id, channel };
+
+    return () => {
+      channelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [space.id, space.slug, space.isDemo, fetchSpaceBySlug]);
+
+  // Inspektions-, Filter- & Fehler-States beim Space-Wechsel zurücksetzen
+  useEffect(() => {
+    setInspectedDate(null);
+    setOnlyMyAvailable(false);
+    setVoteError('');
+  }, [space.slug]);
+
+  // Gespeicherten Nutzer gegen aktuelle Teilnehmerliste validieren
+  useEffect(() => {
+    if (loadingSpace) return;
+
+    try {
+      const saved = localStorage.getItem(`tf_user_${space.slug}`);
+      if (!saved) {
+        setCurrentUser(null);
+        return;
+      }
+      const parsedUser = JSON.parse(saved);
+      if (!parsedUser?.id || !parsedUser?.name) {
+        localStorage.removeItem(`tf_user_${space.slug}`);
+        setCurrentUser(null);
+        return;
+      }
+
+      // PIN-Space ohne gespeicherte PIN (alte Anmeldung): einmal neu anmelden
+      if (!space.isDemo && space.hasPin && !parsedUser.pin) {
+        setCurrentUser(null);
+        return;
+      }
+
+      const matchedParticipant =
+        space.participants.find((p) => p.id === parsedUser.id) ||
+        space.participants.find(
+          (p) => p.name.toLowerCase() === parsedUser.name.toLowerCase()
+        );
+
+      if (matchedParticipant) {
+        setCurrentUser(matchedParticipant);
+        if (matchedParticipant.id !== parsedUser.id) {
+          localStorage.setItem(
+            `tf_user_${space.slug}`,
+            JSON.stringify({ ...matchedParticipant, pin: parsedUser.pin })
+          );
+        }
+      } else {
+        localStorage.removeItem(`tf_user_${space.slug}`);
+        setCurrentUser(null);
+      }
+    } catch {
+      localStorage.removeItem(`tf_user_${space.slug}`);
+      setCurrentUser(null);
+    }
+  }, [space.slug, space.participants, space.isDemo, space.hasPin, loadingSpace]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+    };
+  }, []);
+
+  const jumpToDateMonth = useCallback((iso) => {
+    const parsed = parseIsoDate(iso);
+    setCurrentMonth(new Date(parsed.getFullYear(), parsed.getMonth(), 1));
+  }, []);
+
+  // Neuen Space in Supabase speichern & URL aktualisieren
+  const handleCreateSpace = async ({ title, description, pin, startMonth }) => {
+    setCreateError('');
+
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setCreateError('Bitte gib einen Gruppennamen ein.');
+      return;
+    }
+
+    setSaving(true);
+    const slug = generateSlug(cleanTitle);
+    const resolvedStartMonth = startMonth || toMonthKey(new Date());
+
+    try {
+      const { data: created, error } = await supabase.rpc('create_space', {
+        p_slug: slug,
+        p_title: cleanTitle,
+        p_description: description.trim(),
+        p_pin: pin.trim(),
+        p_start_month: resolvedStartMonth,
+      });
+
+      if (error) throw error;
+
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('space', created.slug);
+      window.history.pushState({}, '', nextUrl.toString());
+
+      // laufende Ladevorgänge verwerfen
+      requestIdRef.current += 1;
+      activeSlugRef.current = created.slug;
+      loadingRef.current = false;
+      setLoadingSpace(false);
+      syncedVotesRef.current = {};
+      setSpace(toSpace(created));
+
+      setCurrentMonth(parseMonthKey(created.start_month));
+      setCurrentUser(null);
+      setNotFoundSlug(null);
+      setLoadError('');
+      setNameInput('');
+      setPinInput('');
+      setAuthError('');
+      setView('vote');
+    } catch (err) {
+      console.error(err);
+      setCreateError('Space konnte nicht gespeichert werden. Prüfe deine Supabase-Verbindung.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Teilnehmer-Beitritt (in Supabase speichern oder bestehenden Namen abrufen)
+  const handleJoin = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    const pin = pinInput.trim();
+    // Die Demo hat keinen Server, nur dort wird die PIN lokal verglichen
+    if (space.isDemo && space.pin && pin !== space.pin) {
+      setAuthError(SERVER_ERRORS.bad_pin);
+      return;
+    }
+
+    const cleanName = nameInput.trim();
+    if (!cleanName) {
+      setAuthError('Bitte gib deinen Vornamen ein.');
+      return;
+    }
+
+    if (space.isDemo) {
+      const demoUser =
+        space.participants.find((p) => p.name.toLowerCase() === cleanName.toLowerCase()) || {
+          id: `p-${Date.now()}`,
+          name: cleanName,
+        };
+      if (!space.participants.some((p) => p.id === demoUser.id)) {
+        setSpace((prev) => ({ ...prev, participants: [...prev.participants, demoUser] }));
+      }
+      localStorage.setItem(`tf_user_${space.slug}`, JSON.stringify(demoUser));
+      setCurrentUser(demoUser);
+      setNameInput('');
+      setPinInput('');
+      return;
+    }
+
+    const { id: spaceId, slug } = space;
+    setSaving(true);
+    try {
+      const { data, error } = await runWrite(() =>
+        supabase.rpc('join_space', { p_slug: slug, p_pin: pin, p_name: cleanName })
+      );
+      if (error) throw error;
+      if (!data.error) notifyOthers(spaceId);
+      if (activeSlugRef.current !== slug) return; // inzwischen woanders
+
+      if (data.error) {
+        setAuthError(SERVER_ERRORS[data.error] || 'Beitritt fehlgeschlagen. Bitte erneut versuchen.');
+        return;
+      }
+
+      const { participant } = data;
+      localStorage.setItem(`tf_user_${slug}`, JSON.stringify({ ...participant, pin }));
+      setSpace((prev) => {
+        if (prev.participants.some((p) => p.id === participant.id)) return prev;
+        return { ...prev, participants: [...prev.participants, participant] };
+      });
+      setCurrentUser(participant);
+      setNameInput('');
+      setPinInput('');
+      fetchSpaceBySlug(slug, { resetMonth: false, silent: true });
+    } catch (err) {
+      console.error(err);
+      setAuthError('Beitritt fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Status auf ausgewählte Tage anwenden (Optimistic UI + Supabase)
+  const handleApplyBatchVote = async (datesToUpdate, status) => {
+    if (!currentUser || datesToUpdate.length === 0) return;
+    setVoteError('');
+
+    setSpace((prev) => {
+      const nextVotes = { ...prev.votes };
+      datesToUpdate.forEach((dateIso) => {
+        const key = `${dateIso}_${currentUser.id}`;
+        if (status === null) {
+          delete nextVotes[key];
+        } else {
+          nextVotes[key] = status;
+        }
+      });
+      return { ...prev, votes: nextVotes };
+    });
+
+    if (space.isDemo) return;
+
+    const { id: spaceId, slug } = space;
+    const participantId = currentUser.id;
+    const keys = datesToUpdate.map((dateIso) => `${dateIso}_${participantId}`);
+    const withVotes = (votes, source) => {
+      const next = { ...votes };
+      keys.forEach((key) => {
+        if (source[key]) next[key] = source[key];
+        else delete next[key];
+      });
+      return next;
+    };
+
+    let failure = '';
+    try {
+      const { data, error } = await runWrite(() =>
+        supabase.rpc('set_votes', {
+          p_slug: slug,
+          p_pin: readSavedPin(slug),
+          p_participant_id: participantId,
+          p_dates: datesToUpdate,
+          p_status: status,
+        })
+      );
+      if (error) throw error;
+      failure = data.error || '';
+    } catch (err) {
+      console.error('Fehler beim Speichern der Stimmen:', err);
+      failure = 'network';
+    }
+
+    if (!failure) notifyOthers(spaceId);
+    if (activeSlugRef.current !== slug) return;
+
+    if (!failure) {
+      syncedVotesRef.current = withVotes(
+        syncedVotesRef.current,
+        Object.fromEntries(keys.map((key) => [key, status]))
+      );
+    } else {
+      // Nicht gespeicherte Änderung zurücknehmen (geht auch offline)
+      setSpace((prev) => ({ ...prev, votes: withVotes(prev.votes, syncedVotesRef.current) }));
+
+      if (failure === 'bad_pin' || failure === 'unknown_participant') {
+        localStorage.removeItem(`tf_user_${slug}`);
+        setCurrentUser(null);
+        setAuthError(SERVER_ERRORS[failure]);
+      }
+      setVoteError(SERVER_ERRORS[failure] || 'Änderung konnte nicht gespeichert werden.');
+    }
+
+    fetchSpaceBySlug(slug, { resetMonth: false, silent: true });
+  };
+
+  // Link teilen
+  const handleShare = async () => {
+    const url = new URL(window.location.href);
+    if (!space.isDemo) {
+      url.searchParams.set('space', space.slug);
+    }
+    const shareUrl = url.toString();
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: space.title,
+          text: `Wann hast du Zeit für "${space.title}"? Trage deine Tage im Kalender ein:`,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('Link zum Teilen kopieren:', shareUrl);
+    }
+  };
+
+  // Lokales Datum von heute: ältere Tage zählen nicht mehr fürs Ranking
+  const now = new Date();
+  const todayIso = toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+
+  // Gruppenstatistik & Live-Ranking (basiert auf aktiven Abstimmenden)
+  const {
+    dayStatsMap,
+    perfectMatches,
+    bestAlternatives,
+    activeVotersCount,
+    silentCount,
+  } = useMemo(() => {
+    const totalParticipants = space.participants.length;
+    const participantIdSet = new Set(space.participants.map((p) => p.id));
+    const activeDatesSet = new Set();
+    const activeVoterIds = new Set();
+
+    Object.entries(space.votes).forEach(([key, status]) => {
+      if (!status) return;
+      const [dateIso, participantId] = key.split('_');
+      if (dateIso) activeDatesSet.add(dateIso);
+      if (participantId && participantIdSet.has(participantId)) {
+        activeVoterIds.add(participantId);
+      }
+    });
+
+    const activeCount = activeVoterIds.size;
+    const withoutVotes = Math.max(0, totalParticipants - activeCount);
+    const statsMap = {};
+    const evaluated = [];
+
+    Array.from(activeDatesSet)
+      .sort()
+      .forEach((dateIso) => {
+        let preferred = 0;
+        let maybe = 0;
+        let unavailable = 0;
+        const details = [];
+
+        space.participants.forEach((p) => {
+          const status = space.votes[`${dateIso}_${p.id}`];
+          if (status === 'preferred') preferred++;
+          else if (status === 'maybe') maybe++;
+          else if (status === 'unavailable') unavailable++;
+          details.push({ ...p, status });
+        });
+
+        const availableCount = preferred + maybe;
+        const isPerfect =
+          activeCount > 0 && unavailable === 0 && availableCount === activeCount;
+
+        const entry = {
+          iso: dateIso,
+          label: formatDateFull(dateIso),
+          preferred,
+          maybe,
+          unavailable,
+          availableCount,
+          totalParticipants,
+          activeVotersCount: activeCount,
+          silentCount: withoutVotes,
+          isPerfect,
+          details,
+        };
+
+        // Im Kalender bleiben auch vergangene Tage sichtbar, im Ranking nicht
+        statsMap[dateIso] = entry;
+        if (dateIso >= todayIso && (preferred > 0 || maybe > 0 || unavailable > 0)) {
+          evaluated.push(entry);
+        }
+      });
+
+    const sorted = [...evaluated].sort((a, b) => {
+      if (b.availableCount !== a.availableCount) return b.availableCount - a.availableCount;
+      if (b.preferred !== a.preferred) return b.preferred - a.preferred;
+      if (a.unavailable !== b.unavailable) return a.unavailable - b.unavailable;
+      return a.iso.localeCompare(b.iso);
+    });
+
+    return {
+      dayStatsMap: statsMap,
+      perfectMatches: sorted.filter((d) => d.isPerfect),
+      bestAlternatives: sorted.filter((d) => !d.isPerfect),
+      activeVotersCount: activeCount,
+      silentCount: withoutVotes,
+    };
+  }, [space, todayIso]);
+
+  // Eigene markierte Tage für schnelle Übersicht & Sprungfunktion
+  const myVotedDays = useMemo(() => {
+    if (!currentUser) return [];
+    const suffix = `_${currentUser.id}`;
+    return Object.entries(space.votes)
+      .filter(([key, status]) => key.endsWith(suffix) && Boolean(status))
+      .map(([key, status]) => ({
+        iso: key.slice(0, -suffix.length),
+        status,
+      }))
+      .sort((a, b) => a.iso.localeCompare(b.iso));
+  }, [currentUser, space.votes]);
+
+  // Gefilterte Ergebnislisten ("Nur meine")
+  const { visiblePerfectMatches, visibleAlternatives } = useMemo(() => {
+    if (!currentUser || !onlyMyAvailable) {
+      return {
+        visiblePerfectMatches: perfectMatches,
+        visibleAlternatives: bestAlternatives,
+      };
+    }
+
+    const isMine = (item) => {
+      const status = space.votes[`${item.iso}_${currentUser.id}`];
+      return status === 'preferred' || status === 'maybe';
+    };
+
+    return {
+      visiblePerfectMatches: perfectMatches.filter(isMine),
+      visibleAlternatives: bestAlternatives.filter(isMine),
+    };
+  }, [currentUser, onlyMyAvailable, perfectMatches, bestAlternatives, space.votes]);
+
+  const inspectedDayStats = useMemo(() => {
+    if (currentUser || !inspectedDate) return null;
+    if (dayStatsMap[inspectedDate]) return dayStatsMap[inspectedDate];
+
+    return {
+      iso: inspectedDate,
+      label: formatDateFull(inspectedDate),
+      preferred: 0,
+      maybe: 0,
+      unavailable: 0,
+      availableCount: 0,
+      totalParticipants: space.participants.length,
+      activeVotersCount,
+      silentCount,
+      isPerfect: false,
+      details: space.participants.map((p) => ({ ...p, status: undefined })),
+    };
+  }, [
+    currentUser,
+    inspectedDate,
+    dayStatsMap,
+    space.participants,
+    activeVotersCount,
+    silentCount,
+  ]);
+
+  const isRainyNight = darkMode;
+  const surfaceClass = isRainyNight
+    ? 'bg-[#171624]/75 backdrop-blur-md border border-amber-200/15'
+    : 'bg-[#1C161B]/75 backdrop-blur-md border border-amber-200/20';
+
+  const hasAnyResults = perfectMatches.length > 0 || bestAlternatives.length > 0;
+  const hasVisibleResults =
+    visiblePerfectMatches.length > 0 || visibleAlternatives.length > 0;
+
+  return (
+    <div className={darkMode ? 'dark' : ''}>
+      <TwilightBackground isRainyNight={isRainyNight} />
+
+      <div className="min-h-screen font-mono-lofi text-[#EDE8DF] sm:py-6 pb-24">
+        <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-[#13121E]/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+          <div className="px-4 h-14 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-400 flex items-center justify-center shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-pixel text-base sm:text-lg tracking-tight text-[#EDE8DF]">
+                  TimeSync
+                </span>
+                <span
+                  title={isRainyNight ? 'Rainy Night' : 'Warm Sunset Desk'}
+                  className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#F59E0B] animate-pulse"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateError('');
+                  setAuthError('');
+                  setView(view === 'create' ? 'vote' : 'create');
+                }}
+                className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 hover:border-amber-400/50 transition active:translate-y-[1px]"
+              >
+                {view === 'create' ? 'Zurück zur Gruppe' : '+ Neuer Space'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDarkMode(!darkMode)}
+                aria-label="Theme wechseln"
+                title={isRainyNight ? 'Mood: Rainy Night' : 'Mood: Warm Sunset Desk'}
+                className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-amber-300/90 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+              >
+                {darkMode ? <CloudRain className="w-4 h-4" /> : <Sunset className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-lg mx-auto px-4 pt-5 sm:pt-6 space-y-5">
+          {loadingSpace ? (
+            <div className={`${surfaceClass} p-10 rounded-lg flex flex-col items-center justify-center gap-3 text-center`}>
+              <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+              <p className="font-pixel text-xs text-[#9E98B3]">Lade Gruppen-Kalender...</p>
+            </div>
+          ) : view === 'create' ? (
+            <CreateSpaceForm
+              surfaceClass={surfaceClass}
+              saving={saving}
+              createError={createError}
+              onCreateSpace={handleCreateSpace}
+            />
+          ) : loadError ? (
+            <div className={`${surfaceClass} p-6 rounded-lg text-center space-y-4`}>
+              <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
+              <div>
+                <h1 className="font-pixel text-base text-[#EDE8DF]">Verbindungsfehler</h1>
+                <p className="text-xs text-[#9E98B3] mt-1">{loadError}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = new URLSearchParams(window.location.search).get('space');
+                    fetchSpaceBySlug(slug, { resetMonth: true });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Erneut versuchen
+                </button>
+                <button
+                  type="button"
+                  onClick={resetToDemoSpace}
+                  className="px-4 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] font-pixel text-xs"
+                >
+                  Zur Demo-Ansicht
+                </button>
+              </div>
+            </div>
+          ) : notFoundSlug ? (
+            <div className={`${surfaceClass} p-6 rounded-lg text-center space-y-4`}>
+              <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
+              <div>
+                <h1 className="font-pixel text-base text-[#EDE8DF]">Space nicht gefunden</h1>
+                <p className="text-xs text-[#9E98B3] mt-1">
+                  Der Link <span className="text-amber-300">?space={notFoundSlug}</span> existiert nicht oder wurde gelöscht.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setView('create')}
+                  className="px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
+                >
+                  + Neuen Space erstellen
+                </button>
+                <button
+                  type="button"
+                  onClick={resetToDemoSpace}
+                  className="px-4 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] font-pixel text-xs"
+                >
+                  Zur Demo-Ansicht
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <section className={`${surfaceClass} p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h1 className="font-pixel text-lg sm:text-xl leading-snug text-[#EDE8DF]">
+                      {space.title}
+                    </h1>
+                    {space.description && (
+                      <p className="text-xs sm:text-sm text-[#9E98B3] mt-1 leading-relaxed">
+                        {space.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#12111C] font-pixel text-[11px] border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(245,158,11,0.22)] active:translate-y-[1px] transition"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                    {copied ? 'Kopiert!' : 'Einladen'}
+                  </button>
+                </div>
+
+                {/* Teilnehmer-Pills */}
+                <div className="mt-4 pt-3.5 border-t border-amber-200/10 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs text-[#9E98B3]">
+                    <Users className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                    <span className="font-pixel text-[11px]">
+                      {space.participants.length} Teilnehmer
+                      {silentCount > 0 && activeVotersCount > 0 && (
+                        <span className="font-mono-lofi text-[11px] text-[#6E6882]">
+                          {' '}
+                          ({activeVotersCount} aktiv)
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex -space-x-1.5 overflow-hidden">
+                    {space.participants.map((p) => (
+                      <span
+                        key={p.id}
+                        title={p.name}
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-[#12111C] ${
+                          currentUser?.id === p.id
+                            ? 'bg-amber-500 text-[#12111C]'
+                            : 'bg-[#262338] text-[#EDE8DF] border border-amber-200/20'
+                        }`}
+                      >
+                        {p.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* SCHNELL-LOGIN */}
+              {!currentUser && (
+                <form
+                  onSubmit={handleJoin}
+                  className={`${surfaceClass} border-amber-400/30 p-5 rounded-lg space-y-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.4),inset_0_0_24px_rgba(245,158,11,0.04)]`}
+                >
+                  <div className="flex items-center gap-2 font-pixel text-sm text-amber-300">
+                    <Sparkles className="w-4 h-4 text-amber-400" />
+                    <span>Wie heißt du?</span>
+                  </div>
+
+                  <input
+                    type="text"
+                    required
+                    placeholder="Dein Vorname..."
+                    value={nameInput}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                  />
+
+                  {(space.isDemo ? space.pin : space.hasPin) && (
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      required
+                      placeholder="Gruppen-PIN eingeben"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                    />
+                  )}
+
+                  {authError && (
+                    <p className="text-xs text-rose-300 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-400" /> {authError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full py-3 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-[#12111C] font-pixel text-xs tracking-wide border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_3px_14px_rgba(245,158,11,0.22)] transition active:translate-y-[1px]"
+                  >
+                    {saving ? 'Trete bei...' : 'Jetzt Tage im Kalender wählen'}
+                  </button>
+                </form>
+              )}
+
+              {/* INTERAKTIVER KALENDER */}
+              <CalendarGrid
+                key={space.slug}
+                surfaceClass={surfaceClass}
+                currentMonth={currentMonth}
+                onChangeMonth={setCurrentMonth}
+                currentUser={currentUser}
+                votes={space.votes}
+                dayStatsMap={dayStatsMap}
+                inspectedDate={inspectedDate}
+                onInspectDate={setInspectedDate}
+                inspectedDayStats={inspectedDayStats}
+                onApplyBatchVote={handleApplyBatchVote}
+                onSwitchUser={() => {
+                  localStorage.removeItem(`tf_user_${space.slug}`);
+                  setCurrentUser(null);
+                  setOnlyMyAvailable(false);
+                }}
+                voteError={voteError}
+              />
+
+              {/* MEINE TAGE ZUSAMMENFASSUNG */}
+              {currentUser && (
+                <MyDaysSummary
+                  surfaceClass={surfaceClass}
+                  myVotedDays={myVotedDays}
+                  onJumpToDate={jumpToDateMonth}
+                />
+              )}
+
+              {/* LIVE-ERGEBNISLISTE */}
+              <section className="space-y-4 pt-2">
+                {currentUser && hasAnyResults && (
+                  <div className="flex items-center justify-end px-1">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyMyAvailable((prev) => !prev)}
+                      aria-pressed={onlyMyAvailable}
+                      className={`inline-flex items-center gap-1.5 font-pixel text-[10px] px-2.5 py-1 rounded-md border transition ${
+                        onlyMyAvailable
+                          ? 'bg-amber-500 text-[#12111C] border-amber-300/70'
+                          : 'bg-[#0D0C14]/75 text-[#9E98B3] border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
+                      }`}
+                    >
+                      <Filter className="w-3 h-3" />
+                      <span>{onlyMyAvailable ? 'Nur meine: An' : 'Nur meine'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {!hasAnyResults ? (
+                  <div className="text-center py-8 px-4 rounded-lg border border-dashed border-amber-200/20 bg-[#171624]/50 text-xs sm:text-sm text-[#9E98B3]">
+                    Noch keine kommenden Tage eingetragen. Markiere oben im Kalender deine verfügbaren Tage!
+                  </div>
+                ) : !hasVisibleResults ? (
+                  <div className="text-center py-6 px-4 rounded-lg border border-dashed border-amber-200/20 bg-[#171624]/50 text-xs text-[#9E98B3] space-y-2">
+                    <p>Keine Treffer für deine verfügbaren Tage.</p>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyMyAvailable(false)}
+                      className="font-pixel text-[10px] text-amber-300 underline underline-offset-4"
+                    >
+                      Alle Tage anzeigen
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {visiblePerfectMatches.length > 0 && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-2 px-1 text-emerald-300">
+                          <Trophy className="w-4 h-4 text-amber-400" />
+                          <h2 className="font-pixel text-xs uppercase tracking-wider">
+                            100 % Match · Alle können!
+                          </h2>
+                        </div>
+
+                        {visiblePerfectMatches.map((item, idx) => (
+                          <ResultCard
+                            key={item.iso}
+                            item={item}
+                            isTop={idx === 0}
+                            isPerfect
+                            onJumpToDate={() => jumpToDateMonth(item.iso)}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {visibleAlternatives.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h2 className="px-1 font-pixel text-xs uppercase tracking-wider text-[#9E98B3]">
+                          {visiblePerfectMatches.length > 0 ? 'Weitere Tage' : 'Beste Tage'}
+                        </h2>
+
+                        {visibleAlternatives.map((item, idx) => (
+                          <ResultCard
+                            key={item.iso}
+                            item={item}
+                            isTop={visiblePerfectMatches.length === 0 && idx === 0}
+                            isPerfect={false}
+                            onJumpToDate={() => jumpToDateMonth(item.iso)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            </>
+          )}
+
+          {/* Mobile Inline Status Footer */}
+          <footer className="sm:hidden pt-3 pb-2 text-center">
+            <span className="inline-block font-mono-lofi text-[11px] text-[#9E98B3]/80 bg-[#13121E]/80 border border-amber-200/15 px-3 py-1 rounded-md">
+              {space.isDemo ? '☕ demo mode · create space to sync' : '☕ late-night scheduling · live cloud sync'}
+            </span>
+          </footer>
+        </main>
+      </div>
+
+      {/* Desktop Corner Status Badge */}
+      <div
+        aria-hidden="true"
+        className="hidden sm:flex fixed bottom-3 right-3 z-30 pointer-events-none items-center gap-1.5 font-mono-lofi text-[11px] text-[#9E98B3] bg-[#13121E]/85 backdrop-blur-md border border-amber-200/15 px-3 py-1.5 rounded-md shadow-lg"
+      >
+        <span>
+          {space.isDemo ? '☕ demo mode · create space to sync' : '☕ late-night scheduling · live cloud sync'}
+        </span>
+      </div>
+    </div>
+  );
+}

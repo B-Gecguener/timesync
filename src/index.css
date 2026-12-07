@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: 'JetBrains Mono', monospace;
+    background-color: #12111C;
+    color: #EDE8DF;
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-pixel {
+  font-family: 'Silkscreen', monospace;
+}
+
+.font-mono-lofi {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+@keyframes lofiRainFall {
+  0% {
+    transform: translate3d(0, -18px, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.45;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-14px, 42px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes lofiSteamRise {
+  0% {
+    transform: translate3d(0, 0, 0) scaleY(0.9);
+    opacity: 0.15;
+  }
+  50% {
+    transform: translate3d(2px, -5px, 0) scaleY(1.05);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-1px, -11px, 0) scaleY(1.1);
+    opacity: 0;
+  }
+}
+
+.lofi-rain-streak {
+  animation: lofiRainFall linear infinite;
+}
+
+.lofi-steam {
+  animation: lofiSteamRise 3.6s ease-in-out infinite;
+}
