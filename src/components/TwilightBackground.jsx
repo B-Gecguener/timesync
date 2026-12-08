@@ -1,3 +1,9 @@
+/*
+ * Purely decorative background: gradient, window with skyline and rain,
+ * plant, coffee mug and a scanline overlay.
+ * isRainyNight switches between the two colour moods.
+ */
+
 import React from 'react';
 
 const RAIN_STREAKS = [

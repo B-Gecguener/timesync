@@ -1,3 +1,8 @@
+/*
+ * Global styles: Tailwind import, dark variant, base page look,
+ * the two font classes and the rain and coffee steam animations.
+ */
+
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 

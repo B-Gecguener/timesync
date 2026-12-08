@@ -1,3 +1,8 @@
+/*
+ * Creates the one Supabase client used by the app.
+ * URL and public key come from .env.local (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY).
+ */
+
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;

@@ -1,3 +1,8 @@
+/*
+ * Small helper functions: URL slugs for new groups, date and month conversion
+ * in local time, date ranges for drag selection and German date formatting.
+ */
+
 // Hilfsfunktion für URL-Slugs inkl. deutscher Umlaute
 export const generateSlug = (title) => {
   const clean = title

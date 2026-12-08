@@ -1,3 +1,9 @@
+/*
+ * Result for a single day: how many can make it, a progress bar,
+ * the "Favorit" badge and each person's vote.
+ * Used in the ranking and when a visitor taps a day in the calendar.
+ */
+
 import React from 'react';
 import { STATUS_CONFIG } from '../constants/voting';
 

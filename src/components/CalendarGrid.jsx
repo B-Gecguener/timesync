@@ -1,3 +1,12 @@
+/*
+ * Monthly calendar (Monday to Sunday).
+ * - Switch months or jump to today
+ * - Select days by tapping, dragging or keyboard, then set or delete your vote
+ * - Coloured dots show how the group voted on each day
+ * - Visitors who haven't joined can tap a day to see who voted what
+ * Does not talk to the database itself; votes are passed up to App.
+ */
+
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, X, AlertCircle } from 'lucide-react';
 import {

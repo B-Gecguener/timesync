@@ -1,3 +1,8 @@
+/*
+ * Form for creating a new group: name, optional note, start month and optional PIN.
+ * Passes the values to App, which saves them.
+ */
+
 import React, { useState } from 'react';
 import { Lock, AlertCircle } from 'lucide-react';
 import { toMonthKey } from '../utils/dateHelpers';

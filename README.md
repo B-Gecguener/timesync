@@ -59,7 +59,7 @@ Environment Variables (.env.local in project root):
 VITE_SUPABASE_URL — Project API URL (https://<project-id>.supabase.co, without trailing slashes or subpaths).
 VITE_SUPABASE_ANON_KEY — Public anon key exposed to the Vite frontend.
 Routing & Fallback Behavior:
-Opening the root URL without parameters loads the local DEMO_SPACE ("🎲 Brettspiel-Crew (Demo)").   
+Opening the root URL without parameters shows the "Neuen Space erstellen" form.
 README.md
 Creating a new space inserts a row into spaces and updates the browser URL via window.history.pushState to ?space=<slug>.
 Opening any URL with ?space=<slug> fetches that space, its participants, and its votes directly from Supabase.

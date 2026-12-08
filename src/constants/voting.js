@@ -1,31 +1,9 @@
-import { Check, HelpCircle, X } from 'lucide-react';
+/*
+ * The three vote options (preferred, maybe, unavailable) with their labels,
+ * icons and colours. The keys must match the status values allowed in the database.
+ */
 
-// Demo-Space, falls die Startseite ohne ?space= Parameter geöffnet wird
-export const DEMO_SPACE = {
-  id: 'demo-space',
-  isDemo: true,
-  slug: 'brettspiel-crew-demo',
-  title: '🎲 Brettspiel-Crew (Demo)',
-  description: 'Erstelle oben "+ Neuer Space", um einen teilbaren Gruppen-Link zu generieren',
-  pin: '',
-  startMonth: '2026-12',
-  participants: [
-    { id: 'p1', name: 'Lukas' },
-    { id: 'p2', name: 'Maya' },
-    { id: 'p3', name: 'Jonas' },
-  ],
-  votes: {
-    '2026-12-18_p1': 'preferred',
-    '2026-12-18_p2': 'preferred',
-    '2026-12-18_p3': 'maybe',
-    '2026-12-19_p1': 'preferred',
-    '2026-12-19_p2': 'unavailable',
-    '2026-12-19_p3': 'preferred',
-    '2026-12-20_p1': 'maybe',
-    '2026-12-20_p2': 'preferred',
-    '2026-12-20_p3': 'preferred',
-  },
-};
+import { Check, HelpCircle, X } from 'lucide-react';
 
 export const STATUS_CONFIG = {
   preferred: {

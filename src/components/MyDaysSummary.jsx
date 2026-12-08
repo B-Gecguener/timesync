@@ -1,3 +1,8 @@
+/*
+ * Collapsible "Meine Tage" box: your own votes with a count per status.
+ * Clicking a day jumps the calendar to its month. Hidden if you haven't voted.
+ */
+
 import React, { useState, useMemo } from 'react';
 import { ChevronDown, ChevronUp, CalendarCheck } from 'lucide-react';
 import { STATUS_CONFIG } from '../constants/voting';

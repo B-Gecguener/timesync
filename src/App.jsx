@@ -1,3 +1,12 @@
+/*
+ * Main component: holds the app's central state and connects all other parts.
+ * - Loads the group named in the URL (?space=...); without one, shows the create form
+ * - Creates groups, handles joining and saves votes (Supabase functions)
+ * - Reloads in the background when someone else makes a change (Realtime Broadcast)
+ * - Remembers who you are in each group (localStorage, including the group PIN)
+ * - Calculates the ranking of the best upcoming days
+ * - Renders the header, group info, join form, results and error screens
+ */
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Calendar, Users, Share2, Check, Sparkles, AlertCircle,
@@ -12,19 +21,31 @@ import {
   parseMonthKey,
   formatDateFull,
 } from './utils/dateHelpers';
-import { DEMO_SPACE } from './constants/voting';
 import TwilightBackground from './components/TwilightBackground';
 import CreateSpaceForm from './components/CreateSpaceForm';
 import CalendarGrid from './components/CalendarGrid';
 import MyDaysSummary from './components/MyDaysSummary';
 import ResultCard from './components/ResultCard';
 
+// Platzhalter, solange kein Space geöffnet ist (Startseite)
+const NO_SPACE = { id: null, slug: '', title: '', participants: [], votes: {} };
+
 const SERVER_ERRORS = {
   bad_pin: 'Falsche Gruppen-PIN.',
   locked: 'Zu viele falsche PIN-Versuche. Bitte in 15 Minuten erneut versuchen.',
   not_found: 'Dieser Space existiert nicht mehr.',
   unknown_participant: 'Bitte melde dich neu an.',
+  // Grenzen aus supabase/add-limits.sql
+  ts_too_long: 'Die Eingabe ist zu lang.',
+  ts_too_many_spaces: 'Gerade können keine neuen Spaces erstellt werden. Bitte später erneut versuchen.',
+  ts_group_full: 'Diese Gruppe ist voll (maximal 40 Personen).',
+  ts_vote_limit: 'Du hast die maximale Anzahl an Tagen erreicht.',
+  ts_date_too_far: 'Dieser Tag liegt zu weit in der Zukunft.',
 };
+
+// Datenbankfehler wie "ts_group_full" wiedererkennen
+const limitCode = (err) =>
+  Object.keys(SERVER_ERRORS).find((code) => code.startsWith('ts_') && err?.message?.includes(code));
 
 // Antwort von get_space / create_space in den UI-State übersetzen
 const toSpace = (data) => {
@@ -34,7 +55,6 @@ const toSpace = (data) => {
   });
   return {
     id: data.id,
-    isDemo: false,
     slug: data.slug,
     title: data.title,
     description: data.description || '',
@@ -56,8 +76,11 @@ const readSavedPin = (slug) => {
 export default function TerminfinderApp() {
   const [darkMode, setDarkMode] = useState(true);
   const [view, setView] = useState('vote'); // 'create' | 'vote'
-  const [space, setSpace] = useState(DEMO_SPACE);
-  const [loadingSpace, setLoadingSpace] = useState(false);
+  const [space, setSpace] = useState(NO_SPACE);
+  // Mit ?space= im Link sofort den Spinner zeigen, nicht kurz das Formular
+  const [loadingSpace, setLoadingSpace] = useState(() =>
+    new URLSearchParams(window.location.search).has('space')
+  );
   const [loadError, setLoadError] = useState('');
   const [notFoundSlug, setNotFoundSlug] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -66,7 +89,7 @@ export default function TerminfinderApp() {
 
   // Kalender-Monatsansicht & Tag-Inspektion (für Gäste)
   const [currentMonth, setCurrentMonth] = useState(() =>
-    parseMonthKey(DEMO_SPACE.startMonth)
+    parseMonthKey(toMonthKey(new Date()))
   );
   const [inspectedDate, setInspectedDate] = useState(null);
   const [onlyMyAvailable, setOnlyMyAvailable] = useState(false);
@@ -117,10 +140,10 @@ export default function TerminfinderApp() {
     if (!slug) {
       loadingRef.current = false;
       setLoadingSpace(false);
-      setSpace(DEMO_SPACE);
+      setSpace(NO_SPACE);
       setNotFoundSlug(null);
       setLoadError('');
-      if (resetMonth) setCurrentMonth(parseMonthKey(DEMO_SPACE.startMonth));
+      if (resetMonth) setCurrentMonth(parseMonthKey(toMonthKey(new Date())));
       return;
     }
 
@@ -171,10 +194,11 @@ export default function TerminfinderApp() {
     }
   }, []);
 
-  const resetToDemoSpace = () => {
+  const goToStartPage = () => {
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.delete('space');
     window.history.pushState({}, '', nextUrl.toString());
+    setView('vote');
     fetchSpaceBySlug(null, { resetMonth: true });
   };
 
@@ -192,7 +216,7 @@ export default function TerminfinderApp() {
 
   // Live-Synchronisierung via Supabase Realtime (Broadcast)
   useEffect(() => {
-    if (!space?.id || space.isDemo) return;
+    if (!space.id) return;
 
     const refresh = () => fetchSpaceBySlug(space.slug, { resetMonth: false, silent: true });
     const channel = supabase
@@ -208,7 +232,7 @@ export default function TerminfinderApp() {
       channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [space.id, space.slug, space.isDemo, fetchSpaceBySlug]);
+  }, [space.id, space.slug, fetchSpaceBySlug]);
 
   // Inspektions-, Filter- & Fehler-States beim Space-Wechsel zurücksetzen
   useEffect(() => {
@@ -235,7 +259,7 @@ export default function TerminfinderApp() {
       }
 
       // PIN-Space ohne gespeicherte PIN (alte Anmeldung): einmal neu anmelden
-      if (!space.isDemo && space.hasPin && !parsedUser.pin) {
+      if (space.hasPin && !parsedUser.pin) {
         setCurrentUser(null);
         return;
       }
@@ -262,7 +286,7 @@ export default function TerminfinderApp() {
       localStorage.removeItem(`tf_user_${space.slug}`);
       setCurrentUser(null);
     }
-  }, [space.slug, space.participants, space.isDemo, space.hasPin, loadingSpace]);
+  }, [space.slug, space.participants, space.hasPin, loadingSpace]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -326,7 +350,10 @@ export default function TerminfinderApp() {
       setView('vote');
     } catch (err) {
       console.error(err);
-      setCreateError('Space konnte nicht gespeichert werden. Prüfe deine Supabase-Verbindung.');
+      setCreateError(
+        SERVER_ERRORS[limitCode(err)] ||
+          'Space konnte nicht gespeichert werden. Prüfe deine Supabase-Verbindung.'
+      );
     } finally {
       setSaving(false);
     }
@@ -338,31 +365,9 @@ export default function TerminfinderApp() {
     setAuthError('');
 
     const pin = pinInput.trim();
-    // Die Demo hat keinen Server, nur dort wird die PIN lokal verglichen
-    if (space.isDemo && space.pin && pin !== space.pin) {
-      setAuthError(SERVER_ERRORS.bad_pin);
-      return;
-    }
-
     const cleanName = nameInput.trim();
     if (!cleanName) {
       setAuthError('Bitte gib deinen Vornamen ein.');
-      return;
-    }
-
-    if (space.isDemo) {
-      const demoUser =
-        space.participants.find((p) => p.name.toLowerCase() === cleanName.toLowerCase()) || {
-          id: `p-${Date.now()}`,
-          name: cleanName,
-        };
-      if (!space.participants.some((p) => p.id === demoUser.id)) {
-        setSpace((prev) => ({ ...prev, participants: [...prev.participants, demoUser] }));
-      }
-      localStorage.setItem(`tf_user_${space.slug}`, JSON.stringify(demoUser));
-      setCurrentUser(demoUser);
-      setNameInput('');
-      setPinInput('');
       return;
     }
 
@@ -393,7 +398,7 @@ export default function TerminfinderApp() {
       fetchSpaceBySlug(slug, { resetMonth: false, silent: true });
     } catch (err) {
       console.error(err);
-      setAuthError('Beitritt fehlgeschlagen. Bitte erneut versuchen.');
+      setAuthError(SERVER_ERRORS[limitCode(err)] || 'Beitritt fehlgeschlagen. Bitte erneut versuchen.');
     } finally {
       setSaving(false);
     }
@@ -416,8 +421,6 @@ export default function TerminfinderApp() {
       });
       return { ...prev, votes: nextVotes };
     });
-
-    if (space.isDemo) return;
 
     const { id: spaceId, slug } = space;
     const participantId = currentUser.id;
@@ -446,7 +449,7 @@ export default function TerminfinderApp() {
       failure = data.error || '';
     } catch (err) {
       console.error('Fehler beim Speichern der Stimmen:', err);
-      failure = 'network';
+      failure = limitCode(err) || 'network';
     }
 
     if (!failure) notifyOthers(spaceId);
@@ -475,9 +478,7 @@ export default function TerminfinderApp() {
   // Link teilen
   const handleShare = async () => {
     const url = new URL(window.location.href);
-    if (!space.isDemo) {
-      url.searchParams.set('space', space.slug);
-    }
+    url.searchParams.set('space', space.slug);
     const shareUrl = url.toString();
 
     if (navigator.share) {
@@ -655,6 +656,9 @@ export default function TerminfinderApp() {
     ? 'bg-[#171624]/75 backdrop-blur-md border border-amber-200/15'
     : 'bg-[#1C161B]/75 backdrop-blur-md border border-amber-200/20';
 
+  // Ohne geöffneten Space ist das Formular die Startseite
+  const isStartPage = !space.id && !loadError && !notFoundSlug;
+
   const hasAnyResults = perfectMatches.length > 0 || bestAlternatives.length > 0;
   const hasVisibleResults =
     visiblePerfectMatches.length > 0 || visibleAlternatives.length > 0;
@@ -682,17 +686,19 @@ export default function TerminfinderApp() {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateError('');
-                  setAuthError('');
-                  setView(view === 'create' ? 'vote' : 'create');
-                }}
-                className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 hover:border-amber-400/50 transition active:translate-y-[1px]"
-              >
-                {view === 'create' ? 'Zurück zur Gruppe' : '+ Neuer Space'}
-              </button>
+              {!isStartPage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateError('');
+                    setAuthError('');
+                    setView(view === 'create' ? 'vote' : 'create');
+                  }}
+                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 hover:border-amber-400/50 transition active:translate-y-[1px]"
+                >
+                  {view === 'create' ? 'Zurück zur Gruppe' : '+ Neuer Space'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDarkMode(!darkMode)}
@@ -712,7 +718,7 @@ export default function TerminfinderApp() {
               <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
               <p className="font-pixel text-xs text-[#9E98B3]">Lade Gruppen-Kalender...</p>
             </div>
-          ) : view === 'create' ? (
+          ) : view === 'create' || isStartPage ? (
             <CreateSpaceForm
               surfaceClass={surfaceClass}
               saving={saving}
@@ -739,10 +745,10 @@ export default function TerminfinderApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={resetToDemoSpace}
+                  onClick={goToStartPage}
                   className="px-4 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] font-pixel text-xs"
                 >
-                  Zur Demo-Ansicht
+                  Zur Startseite
                 </button>
               </div>
             </div>
@@ -755,22 +761,13 @@ export default function TerminfinderApp() {
                   Der Link <span className="text-amber-300">?space={notFoundSlug}</span> existiert nicht oder wurde gelöscht.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setView('create')}
-                  className="px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
-                >
-                  + Neuen Space erstellen
-                </button>
-                <button
-                  type="button"
-                  onClick={resetToDemoSpace}
-                  className="px-4 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] font-pixel text-xs"
-                >
-                  Zur Demo-Ansicht
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={goToStartPage}
+                className="px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
+              >
+                + Neuen Space erstellen
+              </button>
             </div>
           ) : (
             <>
@@ -844,12 +841,13 @@ export default function TerminfinderApp() {
                     type="text"
                     required
                     placeholder="Dein Vorname..."
+                    maxLength={40}
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                   />
 
-                  {(space.isDemo ? space.pin : space.hasPin) && (
+                  {space.hasPin && (
                     <input
                       type="password"
                       inputMode="numeric"
@@ -989,9 +987,17 @@ export default function TerminfinderApp() {
           )}
 
           {/* Mobile Inline Status Footer */}
-          <footer className="sm:hidden pt-3 pb-2 text-center">
-            <span className="inline-block font-mono-lofi text-[11px] text-[#9E98B3]/80 bg-[#13121E]/80 border border-amber-200/15 px-3 py-1 rounded-md">
-              {space.isDemo ? '☕ demo mode · create space to sync' : '☕ late-night scheduling · live cloud sync'}
+          <footer className="pt-3 pb-2 text-center space-y-2">
+            <a
+              href="/datenschutz.html"
+              target="_blank"
+              rel="noopener"
+              className="block text-[11px] text-[#9E98B3] hover:text-amber-300 underline underline-offset-4"
+            >
+              Datenschutz
+            </a>
+            <span className="sm:hidden inline-block font-mono-lofi text-[11px] text-[#9E98B3]/80 bg-[#13121E]/80 border border-amber-200/15 px-3 py-1 rounded-md">
+              ☕ late-night scheduling · live cloud sync
             </span>
           </footer>
         </main>
@@ -1003,7 +1009,7 @@ export default function TerminfinderApp() {
         className="hidden sm:flex fixed bottom-3 right-3 z-30 pointer-events-none items-center gap-1.5 font-mono-lofi text-[11px] text-[#9E98B3] bg-[#13121E]/85 backdrop-blur-md border border-amber-200/15 px-3 py-1.5 rounded-md shadow-lg"
       >
         <span>
-          {space.isDemo ? '☕ demo mode · create space to sync' : '☕ late-night scheduling · live cloud sync'}
+          ☕ late-night scheduling
         </span>
       </div>
     </div>
