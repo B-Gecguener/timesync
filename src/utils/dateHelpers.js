@@ -2,7 +2,6 @@
  * Small helper functions: URL slugs for new groups, date and month conversion
  * in local time, date ranges for drag selection and German date formatting.
  */
-
 // Hilfsfunktion für URL-Slugs inkl. deutscher Umlaute
 export const generateSlug = (title) => {
   const clean = title
@@ -12,8 +11,12 @@ export const generateSlug = (title) => {
     .replace(/ü/g, 'ue')
     .replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
-  const rand = Math.random().toString(36).substring(2, 6);
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 40)
+    .replace(/-$/, '');
+  // Der Link schützt das Ansehen: 12 sichere Zufallszeichen (32 Zeichen, ohne l und o)
+  const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => alphabet[n % 32]).join('');
   return `${clean || 'gruppe'}-${rand}`;
 };
 
