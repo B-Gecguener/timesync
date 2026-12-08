@@ -64,24 +64,20 @@ export const getDateRange = (startIso, endIso) => {
   return result;
 };
 
-export const formatDateFull = (iso) =>
-  new Intl.DateTimeFormat('de-DE', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(parseIsoDate(iso));
+// Formatierer nur einmal anlegen: das Erzeugen ist viel teurer als das Formatieren
+const fullDateFormat = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+const shortDateFormat = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
+const monthTitleFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 
-export const formatDateShort = (iso) =>
-  new Intl.DateTimeFormat('de-DE', {
-    day: 'numeric',
-    month: 'short',
-  }).format(parseIsoDate(iso));
+export const formatDateFull = (iso) => fullDateFormat.format(parseIsoDate(iso));
 
-export const formatMonthTitle = (date) =>
-  new Intl.DateTimeFormat('de-DE', {
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
+export const formatDateShort = (iso) => shortDateFormat.format(parseIsoDate(iso));
+
+export const formatMonthTitle = (date) => monthTitleFormat.format(date);
 
 export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];

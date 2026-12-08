@@ -27,6 +27,9 @@ import CalendarGrid from './components/CalendarGrid';
 import MyDaysSummary from './components/MyDaysSummary';
 import ResultCard from './components/ResultCard';
 
+// So viele Ergebnis-Karten pro Liste auf einmal
+const RESULTS_STEP = 10;
+
 // Platzhalter, solange kein Space geöffnet ist (Startseite)
 const NO_SPACE = { id: null, slug: '', title: '', participants: [], votes: {} };
 
@@ -93,6 +96,8 @@ export default function TerminfinderApp() {
   );
   const [inspectedDate, setInspectedDate] = useState(null);
   const [onlyMyAvailable, setOnlyMyAvailable] = useState(false);
+  const [shownPerfect, setShownPerfect] = useState(RESULTS_STEP);
+  const [shownOthers, setShownOthers] = useState(RESULTS_STEP);
 
   // Aktueller Nutzer im Space
   const [currentUser, setCurrentUser] = useState(null);
@@ -219,12 +224,15 @@ export default function TerminfinderApp() {
     if (!space.id) return;
 
     const refresh = () => fetchSpaceBySlug(space.slug, { resetMonth: false, silent: true });
+    // Beim ersten Verbinden sind die Daten gerade erst geladen. Nur nach einem
+    // Fehler oder Abbruch muss neu geladen werden, was verpasst worden sein kann.
+    let isUpToDate = true;
     const channel = supabase
       .channel(`space-live-${space.id}`)
       .on('broadcast', { event: 'changed' }, refresh)
       .subscribe((status) => {
-        // auch nach Verbindungsabbrüchen den aktuellen Stand holen
-        if (status === 'SUBSCRIBED') refresh();
+        if (status === 'SUBSCRIBED' && !isUpToDate) refresh();
+        isUpToDate = false;
       });
     channelRef.current = { spaceId: space.id, channel };
 
@@ -239,6 +247,8 @@ export default function TerminfinderApp() {
     setInspectedDate(null);
     setOnlyMyAvailable(false);
     setVoteError('');
+    setShownPerfect(RESULTS_STEP);
+    setShownOthers(RESULTS_STEP);
   }, [space.slug]);
 
   // Gespeicherten Nutzer gegen aktuelle Teilnehmerliste validieren
@@ -951,7 +961,7 @@ export default function TerminfinderApp() {
                           </h2>
                         </div>
 
-                        {visiblePerfectMatches.map((item, idx) => (
+                        {visiblePerfectMatches.slice(0, shownPerfect).map((item, idx) => (
                           <ResultCard
                             key={item.iso}
                             item={item}
@@ -960,6 +970,15 @@ export default function TerminfinderApp() {
                             onJumpToDate={() => jumpToDateMonth(item.iso)}
                           />
                         ))}
+                        {visiblePerfectMatches.length > shownPerfect && (
+                          <button
+                            type="button"
+                            onClick={() => setShownPerfect((n) => n + RESULTS_STEP)}
+                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+                          >
+                            Mehr anzeigen ({visiblePerfectMatches.length - shownPerfect} weitere)
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -969,7 +988,7 @@ export default function TerminfinderApp() {
                           {visiblePerfectMatches.length > 0 ? 'Weitere Tage' : 'Beste Tage'}
                         </h2>
 
-                        {visibleAlternatives.map((item, idx) => (
+                        {visibleAlternatives.slice(0, shownOthers).map((item, idx) => (
                           <ResultCard
                             key={item.iso}
                             item={item}
@@ -978,6 +997,15 @@ export default function TerminfinderApp() {
                             onJumpToDate={() => jumpToDateMonth(item.iso)}
                           />
                         ))}
+                        {visibleAlternatives.length > shownOthers && (
+                          <button
+                            type="button"
+                            onClick={() => setShownOthers((n) => n + RESULTS_STEP)}
+                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+                          >
+                            Mehr anzeigen ({visibleAlternatives.length - shownOthers} weitere)
+                          </button>
+                        )}
                       </div>
                     )}
                   </>
@@ -1009,7 +1037,7 @@ export default function TerminfinderApp() {
         className="hidden sm:flex fixed bottom-3 right-3 z-30 pointer-events-none items-center gap-1.5 font-mono-lofi text-[11px] text-[#9E98B3] bg-[#13121E]/85 backdrop-blur-md border border-amber-200/15 px-3 py-1.5 rounded-md shadow-lg"
       >
         <span>
-          ☕ late-night scheduling
+          ☕ late-night scheduling · live cloud sync
         </span>
       </div>
     </div>

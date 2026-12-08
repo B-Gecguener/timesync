@@ -4,4 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Kleine Schriftdateien nicht ins CSS einbetten, der Browser lädt nur die benötigten
+  build: { assetsInlineLimit: 0 },
 })
