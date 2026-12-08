@@ -8,7 +8,7 @@ App.jsx
 Styling & Icons: Tailwind CSS v4 (@import "tailwindcss") and lucide-react   
 App.jsx
 + 1
-Typography: Google Fonts loaded in index.css and App.jsx — Silkscreen / VT323 (.font-pixel, .font-vt) for headings, logos, badges, and buttons; JetBrains Mono / Space Mono (.font-mono-lofi) for dates, forms, and participant details   
+Typography: self-hosted fonts (@fontsource, imported in main.jsx) — Silkscreen / VT323 (.font-pixel, .font-vt) for headings, logos, badges, and buttons; JetBrains Mono / Space Mono (.font-mono-lofi) for dates, forms, and participant details   
 App.jsx
 + 1
 Data Persistence (Current): Client-side localStorage:
@@ -117,6 +117,9 @@ After creating the tables above, run supabase/secure-access.sql in the SQL Edito
 - blocks PIN attempts for a space after 20 wrong tries within 15 minutes.
 
 Anyone who has a space's link can still view it. Anyone who has the link (and PIN, if set) can vote under any name, since there are no accounts.
+Limits
+Run supabase/add-limits.sql: title 100, note 300 and name 40 characters; 40 people per space; 750 voted days per person, at most 5 years ahead; 30 new spaces per hour and 2000 in total (across all users).
+
 Automatic Cleanup (pg_cron)
 Enable pg_cron (CREATE EXTENSION IF NOT EXISTS pg_cron;), then run supabase/keep-active-spaces.sql. A nightly job (03:00 UTC) deletes a space (cascading to participants and votes) only if nothing happened for 90 days AND none of its voted dates is today or later. Activity means a new participant or a vote being set, changed or removed; it is stored in spaces.last_activity_at by triggers. Just opening a space does not count.
 
