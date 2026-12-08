@@ -2,7 +2,6 @@
  * Form for creating a new group: name, optional note, start month and optional PIN.
  * Passes the values to App, which saves them.
  */
-
 import React, { useState } from 'react';
 import { Lock, AlertCircle } from 'lucide-react';
 import { toMonthKey } from '../utils/dateHelpers';
@@ -51,6 +50,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             type="text"
             required
             placeholder="z. B. Sommerurlaub 2026"
+            maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
@@ -64,6 +64,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           <input
             type="text"
             placeholder="z. B. Hüttenwochenende in den Alpen"
+            maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
