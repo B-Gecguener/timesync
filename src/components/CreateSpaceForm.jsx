@@ -63,7 +63,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           </label>
           <input
             type="text"
-            placeholder="z. B. Hüttenwochenende in den Alpen"
+            placeholder="z. B. Hüttenwochenende"
             maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -71,7 +71,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
               Startmonat
@@ -110,12 +110,16 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                placeholder="Offener Link"
+                placeholder="Kein PIN"
+                aria-describedby="pin-help"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
               />
             </div>
+            <p id="pin-help" className="text-[11px] text-[#9E98B3] mt-1.5 leading-snug">
+              Leer lassen = jeder mit dem Link kann beitreten.
+            </p>
           </div>
         </div>
       </div>
