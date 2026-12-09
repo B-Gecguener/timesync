@@ -44,12 +44,12 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
       <div className={`space-y-4 ${surfaceClass} p-4 sm:p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
         <div>
           <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
-            Gruppenname *
+            Space-Name *
           </label>
           <input
             type="text"
             required
-            placeholder="z. B. Sommerurlaub 2026"
+            placeholder={`z. B. Sommerurlaub ${thisYear + 1}`}
             maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -102,7 +102,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
 
           <div>
             <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
-              Gruppen-PIN (Optional)
+              Space-PIN (Optional)
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-[#6E6882] absolute left-3.5 top-3" />
