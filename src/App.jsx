@@ -34,14 +34,14 @@ const RESULTS_STEP = 10;
 const NO_SPACE = { id: null, slug: '', title: '', participants: [], votes: {} };
 
 const SERVER_ERRORS = {
-  bad_pin: 'Falsche Gruppen-PIN.',
+  bad_pin: 'Falsche Space-PIN.',
   locked: 'Zu viele falsche PIN-Versuche. Bitte in 15 Minuten erneut versuchen.',
   not_found: 'Dieser Space existiert nicht mehr.',
   unknown_participant: 'Bitte melde dich neu an.',
   // Grenzen aus supabase/add-limits.sql
   ts_too_long: 'Die Eingabe ist zu lang.',
   ts_too_many_spaces: 'Gerade können keine neuen Spaces erstellt werden. Bitte später erneut versuchen.',
-  ts_group_full: 'Diese Gruppe ist voll (maximal 40 Personen).',
+  ts_group_full: 'Dieser Space ist voll (maximal 40 Personen).',
   ts_vote_limit: 'Du hast die maximale Anzahl an Tagen erreicht.',
   ts_date_too_far: 'Dieser Tag liegt zu weit in der Zukunft.',
 };
@@ -322,7 +322,7 @@ export default function TerminfinderApp() {
 
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      setCreateError('Bitte gib einen Gruppennamen ein.');
+      setCreateError('Bitte gib einen Space-Namen ein.');
       return;
     }
 
@@ -701,7 +701,7 @@ export default function TerminfinderApp() {
                   }}
                   className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-[#0D0C14]/70 text-[#EDE8DF] border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
                 >
-                  {view === 'create' ? 'Zurück zur Gruppe' : '+ Neuer Space'}
+                  {view === 'create' ? 'Zurück zum Space' : '+ Neuer Space'}
                 </button>
               )}
               <button
@@ -721,7 +721,7 @@ export default function TerminfinderApp() {
           {loadingSpace ? (
             <div className={`${surfaceClass} p-10 rounded-lg flex flex-col items-center justify-center gap-3 text-center`}>
               <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-              <p className="font-pixel text-xs text-[#9E98B3]">Lade Gruppen-Kalender...</p>
+              <p className="font-pixel text-xs text-[#9E98B3]">Lade Space...</p>
             </div>
           ) : view === 'create' || isStartPage ? (
             <CreateSpaceForm
@@ -857,7 +857,7 @@ export default function TerminfinderApp() {
                       type="password"
                       inputMode="numeric"
                       required
-                      placeholder="Gruppen-PIN eingeben"
+                      placeholder="Space-PIN eingeben"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
@@ -1010,31 +1010,19 @@ export default function TerminfinderApp() {
             </>
           )}
 
-          {/* Mobile Inline Status Footer */}
-          <footer className="pt-3 pb-2 text-center space-y-2">
+          <footer className="pt-3 pb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#9E98B3]">
+            <span>☕ Spätabends planen · Live-Sync</span>
+            <span aria-hidden="true">·</span>
             <a
               href="/datenschutz.html"
               target="_blank"
               rel="noopener"
-              className="block text-[11px] text-[#9E98B3] hover:text-amber-300 underline underline-offset-4"
+              className="hover:text-amber-300 underline underline-offset-4"
             >
               Datenschutz
             </a>
-            <span className="sm:hidden inline-block font-mono-lofi text-[11px] text-[#9E98B3]/80 bg-[#13121E]/80 border border-amber-200/15 px-3 py-1 rounded-md">
-              ☕ late-night scheduling · live cloud sync
-            </span>
           </footer>
         </main>
-      </div>
-
-      {/* Desktop Corner Status Badge */}
-      <div
-        aria-hidden="true"
-        className="hidden sm:flex fixed bottom-3 right-3 z-30 pointer-events-none items-center gap-1.5 font-mono-lofi text-[11px] text-[#9E98B3] bg-[#13121E]/85 backdrop-blur-md border border-amber-200/15 px-3 py-1.5 rounded-md shadow-lg"
-      >
-        <span>
-          ☕ late-night scheduling · live cloud sync
-        </span>
       </div>
     </div>
   );
