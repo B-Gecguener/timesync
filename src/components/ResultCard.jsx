@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Trophy } from 'lucide-react';
+import { ArrowUp, Trophy } from 'lucide-react';
 import { STATUS_CONFIG } from '../constants/voting';
 
 export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
@@ -30,7 +30,9 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
         }
       }}
       className={`p-4 rounded-lg border backdrop-blur-md transition ${
-        onJumpToDate ? 'cursor-pointer hover:border-amber-400/50' : ''
+        onJumpToDate
+          ? 'group cursor-pointer hover:border-amber-400/50 focus-visible:outline-2 focus-visible:outline-indigo-300/70'
+          : ''
       } ${
         isPerfect
           ? 'border-emerald-400/40 bg-emerald-950/25 shadow-[0_0_24px_rgba(52,211,153,0.08)]'
@@ -92,6 +94,12 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
             </span>
           );
         })}
+        {onJumpToDate && (
+          <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#9E98B3] group-hover:text-amber-300 group-focus-visible:text-amber-300 transition">
+            <ArrowUp className="w-3 h-3" />
+            Im Kalender zeigen
+          </span>
+        )}
       </div>
     </div>
   );

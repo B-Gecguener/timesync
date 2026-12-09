@@ -23,7 +23,7 @@ export const STATUS_CONFIG = {
     short: 'Nicht bev.',
     icon: HelpCircle,
     activeClass:
-      'bg-yellow-400/80 text-slate-950 border-yellow-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,53,15,0.45),0_2px_10px_rgba(250,204,21,0.18)]',
+      'bg-yellow-400/90 text-slate-950 border-yellow-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,53,15,0.45),0_2px_10px_rgba(250,204,21,0.18)]',
     dayClass:
       'bg-yellow-400/20 border-yellow-400/55 text-yellow-200 shadow-[inset_0_0_12px_rgba(250,204,21,0.08)]',
     badgeClass:

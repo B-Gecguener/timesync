@@ -95,6 +95,7 @@ export default function TerminfinderApp() {
     parseMonthKey(toMonthKey(new Date()))
   );
   const [inspectedDate, setInspectedDate] = useState(null);
+  const [highlight, setHighlight] = useState(null); // Tag, den die Ansicht zeigen und kurz hervorheben soll
   const [onlyMyAvailable, setOnlyMyAvailable] = useState(false);
   const [shownPerfect, setShownPerfect] = useState(RESULTS_STEP);
   const [shownOthers, setShownOthers] = useState(RESULTS_STEP);
@@ -245,6 +246,7 @@ export default function TerminfinderApp() {
   // Inspektions-, Filter- & Fehler-States beim Space-Wechsel zurücksetzen
   useEffect(() => {
     setInspectedDate(null);
+    setHighlight(null);
     setOnlyMyAvailable(false);
     setVoteError('');
     setShownPerfect(RESULTS_STEP);
@@ -311,6 +313,7 @@ export default function TerminfinderApp() {
   const jumpToDateMonth = useCallback((iso) => {
     const parsed = parseIsoDate(iso);
     setCurrentMonth(new Date(parsed.getFullYear(), parsed.getMonth(), 1));
+    setHighlight({ iso, id: Date.now() });
   }, []);
 
   // Neuen Space in Supabase speichern & URL aktualisieren
@@ -886,6 +889,7 @@ export default function TerminfinderApp() {
                 currentUser={currentUser}
                 votes={space.votes}
                 dayStatsMap={dayStatsMap}
+                highlight={highlight}
                 inspectedDate={inspectedDate}
                 onInspectDate={setInspectedDate}
                 inspectedDayStats={inspectedDayStats}

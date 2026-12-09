@@ -25,6 +25,7 @@ export default function CalendarGrid({
   currentMonth,
   onChangeMonth,
   currentUser,
+  highlight,
   votes,
   dayStatsMap,
   inspectedDate,
@@ -40,12 +41,26 @@ export default function CalendarGrid({
   const dragCurrentRef = useRef(null);
   const dragPreviewRef = useRef([]);
   const hasDraggedRef = useRef(false);
+  const gridRef = useRef(null);
+  const [flashIso, setFlashIso] = useState(null);
 
   // Auswahl beim Nutzerwechsel zurücksetzen
   useEffect(() => {
     setSelectedDates([]);
     setDragPreviewDates([]);
   }, [currentUser?.id]);
+
+  // Von außen angesprungenen Tag (Ergebniskarte, "Meine Tage") ins Bild holen und kurz hervorheben
+  useEffect(() => {
+    if (!highlight) return;
+    const cell = gridRef.current?.querySelector(`[data-date="${highlight.iso}"]`);
+    if (!cell) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cell.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    setFlashIso(highlight.iso);
+    const timer = setTimeout(() => setFlashIso(null), 1800);
+    return () => clearTimeout(timer);
+  }, [highlight]);
 
   // Kalender-Zellen für den aktuellen Monat berechnen
   const calendarCells = useMemo(() => {
@@ -238,6 +253,7 @@ export default function CalendarGrid({
         </div>
 
         <div
+          ref={gridRef}
           onPointerMove={handleCalendarPointerMove}
           style={{ touchAction: currentUser ? 'none' : 'auto' }}
           className="grid grid-cols-7 gap-1.5"
@@ -281,7 +297,7 @@ export default function CalendarGrid({
                   myCfg
                     ? myCfg.dayClass
                     : 'bg-[#0D0C14]/65 border-amber-200/10 text-[#EDE8DF] hover:bg-[#222034]/80 hover:border-amber-200/25'
-                } ${isSelected || isInspected ? 'ring-2 ring-indigo-300/70 shadow-[0_0_14px_rgba(165,180,252,0.35)] scale-[1.03] z-10' : ''}`}
+                } ${isSelected || isInspected ? 'ring-2 ring-indigo-300/70 shadow-[0_0_14px_rgba(165,180,252,0.35)] scale-[1.03] z-10' : ''} ${flashIso === iso ? 'day-flash' : ''}`}
               >
                 <span
                   className={`text-xs font-bold leading-none mt-0.5 ${
@@ -295,37 +311,14 @@ export default function CalendarGrid({
 
                 {stats ? (
                   <div className="flex items-center gap-0.5 mb-0.5">
-                    {stats.isPerfect ? (
-                      <span
-                        className={`w-2 h-2 rounded-xs ${
-                          'bg-emerald-400'
-                        }`}
-                        title="100% Match"
-                      />
-                    ) : (
-                      <>
-                        {stats.preferred > 0 && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-xs ${
-                              'bg-emerald-400'
-                            }`}
-                          />
-                        )}
-                        {stats.maybe > 0 && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-xs ${
-                              'bg-yellow-400'
-                            }`}
-                          />
-                        )}
-                        {stats.unavailable > 0 && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-xs ${
-                              'bg-rose-400'
-                            }`}
-                          />
-                        )}
-                      </>
+                    {stats.preferred > 0 && (
+                      <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
+                    )}
+                    {stats.maybe > 0 && (
+                      <span className="w-1.5 h-1.5 rounded-xs bg-yellow-400" />
+                    )}
+                    {stats.unavailable > 0 && (
+                      <span className="w-1.5 h-1.5 rounded-xs bg-rose-400" />
                     )}
                   </div>
                 ) : (
@@ -336,14 +329,19 @@ export default function CalendarGrid({
           })}
         </div>
 
-        {/* Legende */}
-        <div className="pt-2.5 border-t border-amber-200/10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-[#9E98B3]">
-          {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-            <span key={key} className="inline-flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-xs ${cfg.dotClass}`} />
-              {cfg.label}
-            </span>
-          ))}
+        {/* Legende: Punkte zeigen die Stimmen der Gruppe (die eigenen Tage erkennt man an der Feldfarbe) */}
+        <div className="pt-3 border-t border-amber-200/10 space-y-1.5 text-[11px] text-[#9E98B3]">
+          <div className="font-pixel text-[11px] uppercase tracking-wider text-[#EDE8DF]/80">
+            Gruppe
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+              <span key={key} className="inline-flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-xs ${cfg.dotClass}`} />
+                {cfg.label}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 

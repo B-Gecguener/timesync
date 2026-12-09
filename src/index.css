@@ -63,3 +63,20 @@
 .lofi-steam {
   animation: lofiSteamRise 3.6s ease-in-out infinite;
 }
+
+/* Kurzes Aufleuchten eines Kalendertags, wenn man ihn von einer Karte aus ansteuert */
+@keyframes dayFlash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(165, 180, 252, 0); }
+  30%, 70% { box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.85), 0 0 18px rgba(165, 180, 252, 0.5); }
+}
+
+.day-flash {
+  animation: dayFlash 1.8s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-flash {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.85);
+  }
+}
