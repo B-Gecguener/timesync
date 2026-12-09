@@ -247,10 +247,16 @@ export default function CalendarGrid({
           </button>
         </div>
 
-        {currentUser && (
+        {currentUser ? (
           <p className="text-[11px] text-[#9E98B3] text-center">
             Mit dem Finger über mehrere Tage ziehen oder einzelne Tage antippen
           </p>
+        ) : (
+          <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2.5">
+            <p className="text-[11px] text-[#9E98B3] leading-snug">
+              Tippe auf einen Tag, um zu sehen, wer kann. Eigene Tage kannst du eintragen, sobald du deinen Namen eingegeben hast.
+            </p>
+          </div>
         )}
 
         <div className="grid grid-cols-7 gap-1 text-center">

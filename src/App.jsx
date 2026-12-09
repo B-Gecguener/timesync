@@ -361,6 +361,9 @@ export default function TerminfinderApp() {
       setPinInput('');
       setAuthError('');
       setView('vote');
+      // Das Formular ist lang: am Handy wurde weit unten gescrollt, der neue Space
+      // soll aber oben beginnen, damit das Namensfeld sofort sichtbar ist
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     } catch (err) {
       console.error(err);
       setCreateError(
@@ -837,9 +840,14 @@ export default function TerminfinderApp() {
                   onSubmit={handleJoin}
                   className={`${surfaceClass} border-amber-400/30 p-5 rounded-lg space-y-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.4),inset_0_0_24px_rgba(245,158,11,0.04)]`}
                 >
-                  <div className="flex items-center gap-2 font-pixel text-sm text-amber-300">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span>Wie heißt du?</span>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 font-pixel text-sm text-amber-300">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <span>Wie heißt du?</span>
+                    </div>
+                    <p className="text-xs text-[#9E98B3] leading-relaxed">
+                      Danach kannst du im Kalender deine Tage eintragen.
+                    </p>
                   </div>
 
                   <input
