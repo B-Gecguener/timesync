@@ -19,8 +19,8 @@ export const STATUS_CONFIG = {
     dotClass: 'bg-emerald-400',
   },
   maybe: {
-    label: 'Nicht bevorzugt',
-    short: 'Nicht bev.',
+    label: 'Notfalls',
+    short: 'Notfalls',
     icon: HelpCircle,
     activeClass:
       'bg-yellow-400/90 text-slate-950 border-yellow-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,53,15,0.45),0_2px_10px_rgba(250,204,21,0.18)]',
