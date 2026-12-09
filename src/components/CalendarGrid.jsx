@@ -20,6 +20,11 @@ import {
 import { STATUS_CONFIG } from '../constants/voting';
 import ResultCard from './ResultCard';
 
+// Auf dem Handy startet Ziehen erst nach langem Drücken, damit Scrollen über dem Kalender möglich bleibt
+const LONG_PRESS_MS = 350;
+// Bewegt sich der Finger vorher weiter als das, ist es ein Scrollen und keine Auswahl
+const SCROLL_SLOP_PX = 10;
+
 export default function CalendarGrid({
   surfaceClass,
   currentMonth,
@@ -41,6 +46,10 @@ export default function CalendarGrid({
   const dragCurrentRef = useRef(null);
   const dragPreviewRef = useRef([]);
   const hasDraggedRef = useRef(false);
+  const dragActiveRef = useRef(false); // Ziehen läuft (Maus sofort, Touch nach langem Drücken)
+  const pointerTypeRef = useRef('mouse');
+  const pressStartRef = useRef({ x: 0, y: 0 });
+  const longPressTimerRef = useRef(null);
   const gridRef = useRef(null);
   const [flashIso, setFlashIso] = useState(null);
 
@@ -86,15 +95,37 @@ export default function CalendarGrid({
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
+    clearTimeout(longPressTimerRef.current);
     dragStartRef.current = dateIso;
     dragCurrentRef.current = dateIso;
     dragPreviewRef.current = [dateIso];
     hasDraggedRef.current = false;
-    setDragPreviewDates([dateIso]);
+    pointerTypeRef.current = e.pointerType;
+    pressStartRef.current = { x: e.clientX, y: e.clientY };
+
+    if (e.pointerType === 'touch') {
+      // Erst nach langem Drücken zieht der Finger eine Auswahl, vorher scrollt die Seite
+      dragActiveRef.current = false;
+      longPressTimerRef.current = setTimeout(() => {
+        dragActiveRef.current = true;
+        setDragPreviewDates([dateIso]);
+        navigator.vibrate?.(12);
+      }, LONG_PRESS_MS);
+    } else {
+      dragActiveRef.current = true;
+      setDragPreviewDates([dateIso]);
+    }
   };
 
   const handleCalendarPointerMove = (e) => {
     if (!dragStartRef.current || !currentUser) return;
+
+    if (!dragActiveRef.current) {
+      const moved = Math.hypot(e.clientX - pressStartRef.current.x, e.clientY - pressStartRef.current.y);
+      if (moved > SCROLL_SLOP_PX) cancelCalendarSelection();
+      return;
+    }
+
     const target = document.elementFromPoint(e.clientX, e.clientY);
     const cell = target?.closest?.('[data-date]');
     const hoveredIso = cell?.getAttribute('data-date');
@@ -108,17 +139,24 @@ export default function CalendarGrid({
     }
   };
 
+  // Geste abbrechen, ohne die Auswahl zu ändern (z. B. wenn der Browser zu scrollen beginnt)
+  const cancelCalendarSelection = useCallback(() => {
+    clearTimeout(longPressTimerRef.current);
+    dragStartRef.current = null;
+    dragCurrentRef.current = null;
+    dragPreviewRef.current = [];
+    hasDraggedRef.current = false;
+    dragActiveRef.current = false;
+    setDragPreviewDates([]);
+  }, []);
+
   const finishCalendarSelection = useCallback(() => {
     if (!dragStartRef.current) return;
     const startIso = dragStartRef.current;
     const didDrag = hasDraggedRef.current;
     const preview = dragPreviewRef.current;
 
-    dragStartRef.current = null;
-    dragCurrentRef.current = null;
-    dragPreviewRef.current = [];
-    hasDraggedRef.current = false;
-    setDragPreviewDates([]);
+    cancelCalendarSelection();
 
     if (didDrag) {
       setSelectedDates((prev) => Array.from(new Set([...prev, ...preview])).sort());
@@ -127,17 +165,29 @@ export default function CalendarGrid({
         prev.includes(startIso) ? prev.filter((d) => d !== startIso) : [...prev, startIso].sort()
       );
     }
-  }, []);
+  }, [cancelCalendarSelection]);
 
   // Globales Loslassen abfangen, damit Ziehen außerhalb des Rasters nicht hängenbleibt
   useEffect(() => {
     window.addEventListener('pointerup', finishCalendarSelection);
-    window.addEventListener('pointercancel', finishCalendarSelection);
+    window.addEventListener('pointercancel', cancelCalendarSelection);
     return () => {
       window.removeEventListener('pointerup', finishCalendarSelection);
-      window.removeEventListener('pointercancel', finishCalendarSelection);
+      window.removeEventListener('pointercancel', cancelCalendarSelection);
+      clearTimeout(longPressTimerRef.current);
     };
-  }, [finishCalendarSelection]);
+  }, [finishCalendarSelection, cancelCalendarSelection]);
+
+  // Während einer Auswahl (nach langem Drücken) darf der Finger die Seite nicht mitscrollen
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const blockScrollWhileSelecting = (e) => {
+      if (dragActiveRef.current && dragStartRef.current && e.cancelable) e.preventDefault();
+    };
+    grid.addEventListener('touchmove', blockScrollWhileSelecting, { passive: false });
+    return () => grid.removeEventListener('touchmove', blockScrollWhileSelecting);
+  }, []);
 
   const handleVoteAction = (status) => {
     if (selectedDates.length === 0) return;
@@ -249,7 +299,7 @@ export default function CalendarGrid({
 
         {currentUser ? (
           <p className="text-[11px] text-[#9E98B3] text-center">
-            Mit dem Finger über mehrere Tage ziehen oder einzelne Tage antippen
+            Tage antippen · gedrückt halten und ziehen für einen Zeitraum
           </p>
         ) : (
           <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2.5">
@@ -273,7 +323,14 @@ export default function CalendarGrid({
         <div
           ref={gridRef}
           onPointerMove={handleCalendarPointerMove}
-          style={{ touchAction: currentUser ? 'none' : 'auto' }}
+          onContextMenu={(e) => {
+            // Langes Drücken am Handy soll kein Kontextmenü öffnen
+            if (pointerTypeRef.current === 'touch') e.preventDefault();
+          }}
+          style={{
+            touchAction: currentUser ? 'pan-y pinch-zoom' : 'auto',
+            WebkitTouchCallout: 'none',
+          }}
           className="grid grid-cols-7 gap-1.5"
         >
           {calendarCells.map((cell, idx) => {
@@ -288,6 +345,14 @@ export default function CalendarGrid({
             const isInspected = !currentUser && inspectedDate === iso;
             const isToday = iso === todayIso;
             const stats = dayStatsMap[iso];
+            // Mit Namen zeigen die Punkte nur die anderen, die eigene Wahl steht in der Feldfarbe
+            const dots = stats
+              ? ['preferred', 'maybe', 'unavailable'].filter((key) =>
+                  currentUser
+                    ? stats.details.some((d) => d.id !== currentUser.id && d.status === key)
+                    : stats[key] > 0
+                )
+              : [];
 
             return (
               <button
@@ -327,17 +392,11 @@ export default function CalendarGrid({
                   {day}
                 </span>
 
-                {stats ? (
+                {dots.length > 0 ? (
                   <div className="flex items-center gap-0.5 mb-0.5">
-                    {stats.preferred > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-xs bg-emerald-400" />
-                    )}
-                    {stats.maybe > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-xs bg-yellow-400" />
-                    )}
-                    {stats.unavailable > 0 && (
-                      <span className="w-1.5 h-1.5 rounded-xs bg-rose-400" />
-                    )}
+                    {dots.map((key) => (
+                      <span key={key} className={`w-1.5 h-1.5 rounded-xs ${STATUS_CONFIG[key].dotClass}`} />
+                    ))}
                   </div>
                 ) : (
                   <span className="h-2" />
@@ -347,10 +406,10 @@ export default function CalendarGrid({
           })}
         </div>
 
-        {/* Legende: Punkte zeigen die Stimmen aller Teilnehmenden (die eigenen Tage erkennt man an der Feldfarbe) */}
+        {/* Legende: Punkte zeigen die Stimmen der anderen (die eigenen Tage erkennt man an der Feldfarbe) */}
         <div className="pt-3 border-t border-amber-200/10 space-y-1.5 text-[11px] text-[#9E98B3]">
           <div className="font-pixel text-[11px] uppercase tracking-wider text-[#EDE8DF]/80">
-            Alle Teilnehmer
+            {currentUser ? 'Punkte = Stimmen der anderen' : 'Alle Teilnehmer'}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
@@ -396,7 +455,7 @@ export default function CalendarGrid({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             {Object.entries(STATUS_CONFIG).map(([key, cfg]) => {
               const Icon = cfg.icon;
               return (
@@ -404,7 +463,7 @@ export default function CalendarGrid({
                   key={key}
                   type="button"
                   onClick={() => handleVoteAction(key)}
-                  className={`py-2.5 px-2 rounded-lg border font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1 transition active:translate-y-[1px] ${cfg.activeClass}`}
+                  className={`py-2.5 px-1 rounded-lg border font-pixel text-[10px] sm:text-[11px] whitespace-nowrap flex items-center justify-center gap-1 transition active:translate-y-[1px] ${cfg.activeClass}`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{cfg.label}</span>
