@@ -30,6 +30,9 @@ import ResultCard from './components/ResultCard';
 // So viele Ergebnis-Karten pro Liste auf einmal
 const RESULTS_STEP = 10;
 
+// So viele Teilnehmer-Kürzel im Space-Kopf, der Rest wird als "+N" zusammengefasst
+const MAX_AVATARS = 4;
+
 // Platzhalter, solange kein Space geöffnet ist (Startseite)
 const NO_SPACE = { id: null, slug: '', title: '', participants: [], votes: {} };
 
@@ -672,6 +675,11 @@ export default function TerminfinderApp() {
     ? 'bg-[#171624]/75 backdrop-blur-md border border-amber-200/15'
     : 'bg-[#1C161B]/75 backdrop-blur-md border border-amber-200/20';
 
+  // Teilnehmer-Kürzel: höchstens 4 Plätze, bei mehr Personen das letzte als "+N"
+  const avatarSlots = space.participants.length > MAX_AVATARS ? MAX_AVATARS - 1 : MAX_AVATARS;
+  const visibleAvatars = space.participants.slice(0, avatarSlots);
+  const hiddenAvatars = space.participants.slice(avatarSlots);
+
   // Ohne geöffneten Space ist das Formular die Startseite
   const isStartPage = !space.id && !loadError && !notFoundSlug;
 
@@ -816,8 +824,8 @@ export default function TerminfinderApp() {
                       )}
                     </span>
                   </div>
-                  <div className="flex -space-x-1.5 overflow-hidden">
-                    {space.participants.map((p) => (
+                  <div className="flex -space-x-0.5 shrink-0">
+                    {visibleAvatars.map((p) => (
                       <span
                         key={p.id}
                         title={p.name}
@@ -830,6 +838,14 @@ export default function TerminfinderApp() {
                         {p.name.slice(0, 2).toUpperCase()}
                       </span>
                     ))}
+                    {hiddenAvatars.length > 0 && (
+                      <span
+                        title={hiddenAvatars.map((p) => p.name).join(', ')}
+                        className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-[#12111C] bg-[#0D0C14] text-[#9E98B3] border border-amber-200/20"
+                      >
+                        +{hiddenAvatars.length}
+                      </span>
+                    )}
                   </div>
                 </div>
               </section>
