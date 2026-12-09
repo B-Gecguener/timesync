@@ -888,7 +888,7 @@ export default function TerminfinderApp() {
                     maxLength={40}
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                   />
 
                   {space.hasPin && (
@@ -899,7 +899,7 @@ export default function TerminfinderApp() {
                       placeholder="Space-PIN eingeben"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                     />
                   )}
 

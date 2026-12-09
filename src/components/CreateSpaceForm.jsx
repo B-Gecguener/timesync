@@ -13,7 +13,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 const selectClass =
-  'min-w-0 px-2.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
+  'min-w-0 px-2.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF]/75 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
 
 export default function CreateSpaceForm({ surfaceClass, saving, createError, onCreateSpace }) {
   const [title, setTitle] = useState('');
@@ -37,7 +37,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           Neuen Space erstellen
         </h1>
         <p className="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed">
-          Keine Terminvorgaben nötig – alle tragen ihre verfügbaren Tage frei im Kalender ein.
+          Link teilen, alle tragen ihre Tage ein – TimeSync findet den besten Termin.
         </p>
       </div>
 
@@ -53,7 +53,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
@@ -67,7 +67,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
@@ -105,7 +105,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
               Space-PIN (Optional)
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-faint absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-muted/80 absolute left-3.5 top-3" />
               <input
                 type="text"
                 inputMode="numeric"
@@ -114,7 +114,7 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
                 aria-describedby="pin-help"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
               />
             </div>
             <p id="pin-help" className="text-[11px] text-muted mt-1.5 leading-snug">

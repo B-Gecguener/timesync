@@ -52,7 +52,7 @@ export const MOODS = [
     },
     scene: {
       page: 'linear-gradient(160deg, #0B1A1F 0%, #0F2429 50%, #16333A 100%)',
-      glow: 'radial-gradient(circle at 16% 84%, rgba(245, 158, 11, 0.13) 0%, rgba(245, 158, 11, 0.04) 36%, transparent 66%), radial-gradient(circle at 82% 20%, rgba(45, 212, 191, 0.11) 0%, transparent 52%)',
+      glow: 'radial-gradient(circle at 82% 20%, rgba(45, 212, 191, 0.11) 0%, transparent 52%)',
       sky: ['#0C1D22', '#123238', '#1C4A50'],
       frame: '#050E10',
       desk: '#040B0D',
@@ -81,7 +81,7 @@ export const MOODS = [
     },
     scene: {
       page: 'linear-gradient(160deg, #190F1C 0%, #221228 50%, #2E1832 100%)',
-      glow: 'radial-gradient(circle at 16% 84%, rgba(245, 158, 11, 0.16) 0%, rgba(245, 158, 11, 0.05) 36%, transparent 66%), radial-gradient(circle at 82% 20%, rgba(244, 114, 182, 0.13) 0%, transparent 52%)',
+      glow: 'radial-gradient(circle at 82% 20%, rgba(244, 114, 182, 0.13) 0%, transparent 52%)',
       sky: ['#1D1024', '#3B1C3D', '#6B2F4C'],
       frame: '#0D060F',
       desk: '#0A040C',
