@@ -41,7 +41,7 @@ export default function TwilightBackground({ isRainyNight }) {
 
         <svg
           viewBox="0 0 260 220"
-          className="absolute right-2 sm:right-8 lg:right-16 top-14 sm:top-16 w-[250px] sm:w-[320px] lg:w-[380px] h-auto opacity-85"
+          className="absolute right-2 sm:right-8 lg:right-16 top-14 sm:top-16 w-[250px] sm:w-[320px] lg:w-[380px] h-auto opacity-25 sm:opacity-85"
         >
           <defs>
             <linearGradient id="lofiWindowSky" x1="0" y1="0" x2="0" y2="1">
