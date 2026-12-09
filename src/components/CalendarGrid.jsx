@@ -146,12 +146,24 @@ export default function CalendarGrid({
     onApplyBatchVote(datesToUpdate, status);
   };
 
-  const selectionSummary = useMemo(() => {
-    if (selectedDates.length === 0) return '';
-    if (selectedDates.length === 1) return formatDateFull(selectedDates[0]);
-    return `${selectedDates.length} Tage (${formatDateShort(selectedDates[0])} – ${formatDateShort(
-      selectedDates[selectedDates.length - 1]
-    )})`;
+  // Zusammenhängende Tage als Zeitspanne zeigen, verstreute Tage einzeln aufzählen
+  const selectionInfo = useMemo(() => {
+    const count = selectedDates.length;
+    if (count === 0) return { title: '', text: '' };
+    if (count === 1) return { title: 'Ausgewählter Tag', text: formatDateFull(selectedDates[0]) };
+
+    const first = selectedDates[0];
+    const last = selectedDates[count - 1];
+    if (getDateRange(first, last).length === count) {
+      return {
+        title: 'Ausgewählte Zeitspanne',
+        text: `${count} Tage (${formatDateShort(first)} – ${formatDateShort(last)})`,
+      };
+    }
+    return {
+      title: 'Ausgewählte Tage',
+      text: count <= 3 ? selectedDates.map((iso) => formatDateShort(iso)).join(', ') : `${count} Tage`,
+    };
   }, [selectedDates]);
 
   const activeSelectionSet = useMemo(
@@ -174,7 +186,7 @@ export default function CalendarGrid({
     <section className="space-y-3">
       <div className="flex items-center justify-between px-1">
         <h2 className="font-pixel text-xs uppercase tracking-wider text-[#9E98B3]">
-          {currentUser ? `Kalender (${currentUser.name})` : 'Gruppenkalender'}
+          {currentUser ? `Kalender (${currentUser.name})` : 'Space-Kalender'}
         </h2>
         {currentUser && (
           <button
@@ -236,7 +248,7 @@ export default function CalendarGrid({
         </div>
 
         {currentUser && (
-          <p className="text-[11px] text-[#9E98B3] text-center bg-[#0D0C14]/75 border border-amber-200/10 py-1.5 px-2.5 rounded-lg">
+          <p className="text-[11px] text-[#9E98B3] text-center">
             Mit dem Finger über mehrere Tage ziehen oder einzelne Tage antippen
           </p>
         )}
@@ -329,10 +341,10 @@ export default function CalendarGrid({
           })}
         </div>
 
-        {/* Legende: Punkte zeigen die Stimmen der Gruppe (die eigenen Tage erkennt man an der Feldfarbe) */}
+        {/* Legende: Punkte zeigen die Stimmen aller Teilnehmenden (die eigenen Tage erkennt man an der Feldfarbe) */}
         <div className="pt-3 border-t border-amber-200/10 space-y-1.5 text-[11px] text-[#9E98B3]">
           <div className="font-pixel text-[11px] uppercase tracking-wider text-[#EDE8DF]/80">
-            Gruppe
+            Alle Teilnehmer
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
@@ -351,9 +363,9 @@ export default function CalendarGrid({
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className="font-pixel text-[10px] uppercase tracking-wider text-amber-400">
-                Ausgewählte Zeitspanne
+                {selectionInfo.title}
               </span>
-              <div className="font-bold text-sm text-[#EDE8DF]">{selectionSummary}</div>
+              <div className="font-bold text-sm text-[#EDE8DF]">{selectionInfo.text}</div>
             </div>
 
             <div className="flex items-center gap-1">
