@@ -681,18 +681,10 @@ export default function TerminfinderApp() {
         <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-[#13121E]/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-400 flex items-center justify-center shadow-[inset_0_1px_0_rgba(253,230,138,0.2)]">
-                <Calendar className="w-4 h-4" />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="font-pixel text-base sm:text-lg tracking-tight text-[#EDE8DF]">
-                  TimeSync
-                </span>
-                <span
-                  title={isRainyNight ? 'Rainy Night' : 'Warm Sunset Desk'}
-                  className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#F59E0B] animate-pulse"
-                />
-              </div>
+              <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
+              <span className="font-pixel text-base sm:text-lg tracking-tight text-[#EDE8DF]">
+                TimeSync
+              </span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -704,7 +696,7 @@ export default function TerminfinderApp() {
                     setAuthError('');
                     setView(view === 'create' ? 'vote' : 'create');
                   }}
-                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 hover:bg-amber-500/25 hover:border-amber-400/50 transition active:translate-y-[1px]"
+                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-[#0D0C14]/70 text-[#EDE8DF] border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
                 >
                   {view === 'create' ? 'Zurück zur Gruppe' : '+ Neuer Space'}
                 </button>
@@ -783,12 +775,12 @@ export default function TerminfinderApp() {
             <>
               <section className={`${surfaceClass} p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h1 className="font-pixel text-lg sm:text-xl leading-snug text-[#EDE8DF]">
+                  <div className="min-w-0">
+                    <h1 className="font-pixel text-lg sm:text-xl leading-snug text-[#EDE8DF] break-words">
                       {space.title}
                     </h1>
                     {space.description && (
-                      <p className="text-xs sm:text-sm text-[#9E98B3] mt-1 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#9E98B3] mt-1 leading-relaxed break-words">
                         {space.description}
                       </p>
                     )}
@@ -825,7 +817,7 @@ export default function TerminfinderApp() {
                         title={p.name}
                         className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-[#12111C] ${
                           currentUser?.id === p.id
-                            ? 'bg-amber-500 text-[#12111C]'
+                            ? 'bg-[#373A54] text-indigo-100 border border-indigo-300/60'
                             : 'bg-[#262338] text-[#EDE8DF] border border-amber-200/20'
                         }`}
                       >
@@ -925,7 +917,7 @@ export default function TerminfinderApp() {
                       aria-pressed={onlyMyAvailable}
                       className={`inline-flex items-center gap-1.5 font-pixel text-[10px] px-2.5 py-1 rounded-md border transition ${
                         onlyMyAvailable
-                          ? 'bg-amber-500 text-[#12111C] border-amber-300/70'
+                          ? 'bg-[#2B2E42] text-indigo-100 border-indigo-300/60'
                           : 'bg-[#0D0C14]/75 text-[#9E98B3] border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
                       }`}
                     >

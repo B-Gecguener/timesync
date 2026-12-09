@@ -23,15 +23,15 @@ export const STATUS_CONFIG = {
     short: 'Nicht bev.',
     icon: HelpCircle,
     activeClass:
-      'bg-amber-400/90 text-slate-950 border-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,53,15,0.45),0_2px_10px_rgba(251,191,36,0.18)]',
+      'bg-yellow-400/80 text-slate-950 border-yellow-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_0_rgba(120,53,15,0.45),0_2px_10px_rgba(250,204,21,0.18)]',
     dayClass:
-      'bg-amber-400/20 border-amber-400/55 text-amber-200 shadow-[inset_0_0_12px_rgba(251,191,36,0.08)]',
+      'bg-yellow-400/20 border-yellow-400/55 text-yellow-200 shadow-[inset_0_0_12px_rgba(250,204,21,0.08)]',
     badgeClass:
-      'bg-amber-400/15 text-amber-300 border border-amber-400/30',
-    dotClass: 'bg-amber-400',
+      'bg-yellow-400/15 text-yellow-300 border border-yellow-400/30',
+    dotClass: 'bg-yellow-400',
   },
   unavailable: {
-    label: 'Nicht kann',
+    label: 'Kann nicht',
     short: 'Kann nicht',
     icon: X,
     activeClass:

@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { Trophy } from 'lucide-react';
 import { STATUS_CONFIG } from '../constants/voting';
 
 export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
@@ -41,7 +42,8 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-sm text-[#EDE8DF]">{item.label}</span>
             {isTop && (
-              <span className="font-pixel text-[10px] uppercase px-2 py-0.5 rounded-md bg-amber-500 text-[#12111C] border border-amber-300/60">
+              <span className="font-pixel text-[10px] uppercase px-2 py-0.5 rounded-md inline-flex items-center gap-1 bg-amber-500/15 text-amber-300 border border-amber-400/40">
+                <Trophy className="w-3 h-3" />
                 Favorit
               </span>
             )}
@@ -69,7 +71,7 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
         />
         <div
           style={{ width: `${maybePct}%` }}
-          className="bg-amber-400/90 h-full transition-all duration-300"
+          className="bg-yellow-400/80 h-full transition-all duration-300"
         />
       </div>
 

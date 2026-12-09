@@ -47,8 +47,8 @@ export default function MyDaysSummary({ surfaceClass, myVotedDays, onJumpToDate 
               </span>
             )}
             {counts.maybe > 0 && (
-              <span className="inline-flex items-center gap-1 text-amber-300">
-                <span className="w-2 h-2 rounded-xs bg-amber-400" />
+              <span className="inline-flex items-center gap-1 text-yellow-300">
+                <span className="w-2 h-2 rounded-xs bg-yellow-400" />
                 {counts.maybe}
               </span>
             )}

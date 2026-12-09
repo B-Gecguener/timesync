@@ -278,18 +278,14 @@ export default function CalendarGrid({
                   }
                 }}
                 className={`relative aspect-square rounded-lg border flex flex-col items-center justify-between p-1 transition ${
-                  isSelected
-                    ? 'bg-amber-500 text-[#12111C] border-amber-300 ring-2 ring-amber-400/50 scale-[1.03] z-10 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
-                    : isInspected
-                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                    : myCfg
+                  myCfg
                     ? myCfg.dayClass
                     : 'bg-[#0D0C14]/65 border-amber-200/10 text-[#EDE8DF] hover:bg-[#222034]/80 hover:border-amber-200/25'
-                }`}
+                } ${isSelected || isInspected ? 'ring-2 ring-indigo-300/70 shadow-[0_0_14px_rgba(165,180,252,0.35)] scale-[1.03] z-10' : ''}`}
               >
                 <span
                   className={`text-xs font-bold leading-none mt-0.5 ${
-                    isToday && !isSelected
+                    isToday
                       ? 'underline decoration-amber-400 decoration-2 underline-offset-2'
                       : ''
                   }`}
@@ -302,7 +298,7 @@ export default function CalendarGrid({
                     {stats.isPerfect ? (
                       <span
                         className={`w-2 h-2 rounded-xs ${
-                          isSelected ? 'bg-[#12111C]' : 'bg-emerald-400'
+                          'bg-emerald-400'
                         }`}
                         title="100% Match"
                       />
@@ -311,21 +307,21 @@ export default function CalendarGrid({
                         {stats.preferred > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-xs ${
-                              isSelected ? 'bg-[#12111C]' : 'bg-emerald-400'
+                              'bg-emerald-400'
                             }`}
                           />
                         )}
                         {stats.maybe > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-xs ${
-                              isSelected ? 'bg-[#12111C]/70' : 'bg-amber-400'
+                              'bg-yellow-400'
                             }`}
                           />
                         )}
                         {stats.unavailable > 0 && (
                           <span
                             className={`w-1.5 h-1.5 rounded-xs ${
-                              isSelected ? 'bg-rose-950' : 'bg-rose-400'
+                              'bg-rose-400'
                             }`}
                           />
                         )}
