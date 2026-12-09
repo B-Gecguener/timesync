@@ -13,7 +13,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 const selectClass =
-  'min-w-0 px-2.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
+  'min-w-0 px-2.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
 
 export default function CreateSpaceForm({ surfaceClass, saving, createError, onCreateSpace }) {
   const [title, setTitle] = useState('');
@@ -36,14 +36,14 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
         <h1 className="font-pixel text-xl sm:text-2xl text-[#EDE8DF] tracking-tight">
           Neuen Space erstellen
         </h1>
-        <p className="text-xs sm:text-sm text-[#9E98B3] mt-1.5 leading-relaxed">
+        <p className="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed">
           Keine Terminvorgaben nötig – alle tragen ihre verfügbaren Tage frei im Kalender ein.
         </p>
       </div>
 
       <div className={`space-y-4 ${surfaceClass} p-4 sm:p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
         <div>
-          <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
+          <label className="block font-pixel text-[11px] uppercase tracking-wider text-muted mb-1.5">
             Space-Name *
           </label>
           <input
@@ -53,12 +53,12 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
         <div>
-          <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
+          <label className="block font-pixel text-[11px] uppercase tracking-wider text-muted mb-1.5">
             Notiz (Optional)
           </label>
           <input
@@ -67,13 +67,13 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
+            <label className="block font-pixel text-[11px] uppercase tracking-wider text-muted mb-1.5">
               Startmonat
             </label>
             <div className="flex gap-2">
@@ -101,11 +101,11 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           </div>
 
           <div>
-            <label className="block font-pixel text-[11px] uppercase tracking-wider text-[#9E98B3] mb-1.5">
+            <label className="block font-pixel text-[11px] uppercase tracking-wider text-muted mb-1.5">
               Space-PIN (Optional)
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#6E6882] absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-faint absolute left-3.5 top-3" />
               <input
                 type="text"
                 inputMode="numeric"
@@ -114,10 +114,10 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
                 aria-describedby="pin-help"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
               />
             </div>
-            <p id="pin-help" className="text-[11px] text-[#9E98B3] mt-1.5 leading-snug">
+            <p id="pin-help" className="text-[11px] text-muted mt-1.5 leading-snug">
               Leer lassen = jeder mit dem Link kann beitreten.
             </p>
           </div>

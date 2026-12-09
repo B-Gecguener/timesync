@@ -7,10 +7,10 @@
  * - Calculates the ranking of the best upcoming days
  * - Renders the header, group info, join form, results and error screens
  */
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   Calendar, Users, Share2, Check, Sparkles, AlertCircle,
-  CloudRain, Sunset, Trophy, Loader2, RefreshCw, Filter
+  CloudRain, Sunset, Waves, Trophy, Loader2, RefreshCw, Filter
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -21,6 +21,7 @@ import {
   parseMonthKey,
   formatDateFull,
 } from './utils/dateHelpers';
+import { MOODS, loadMoodIndex, saveMood } from './constants/moods';
 import TwilightBackground from './components/TwilightBackground';
 import CreateSpaceForm from './components/CreateSpaceForm';
 import CalendarGrid from './components/CalendarGrid';
@@ -80,7 +81,8 @@ const readSavedPin = (slug) => {
 };
 
 export default function TerminfinderApp() {
-  const [darkMode, setDarkMode] = useState(true);
+  const [moodIndex, setMoodIndex] = useState(loadMoodIndex);
+  const mood = MOODS[moodIndex];
   const [view, setView] = useState('vote'); // 'create' | 'vote'
   const [space, setSpace] = useState(NO_SPACE);
   // Mit ?space= im Link sofort den Spinner zeigen, nicht kurz das Formular
@@ -303,9 +305,12 @@ export default function TerminfinderApp() {
     }
   }, [space.slug, space.participants, space.hasPin, loadingSpace]);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-  }, [darkMode]);
+  // Mood-Farben als CSS-Variablen auf <html> setzen (auch für den Bereich hinter der Seite).
+  // Layout-Effect, damit schon der erste Frame die richtigen Farben hat.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    Object.entries(mood.vars).forEach(([name, value]) => root.style.setProperty(name, value));
+  }, [mood]);
 
   useEffect(() => {
     return () => {
@@ -670,10 +675,7 @@ export default function TerminfinderApp() {
     silentCount,
   ]);
 
-  const isRainyNight = darkMode;
-  const surfaceClass = isRainyNight
-    ? 'bg-[#171624]/75 backdrop-blur-md border border-amber-200/15'
-    : 'bg-[#1C161B]/75 backdrop-blur-md border border-amber-200/20';
+  const surfaceClass = 'bg-surface/75 backdrop-blur-md border border-amber-200/15';
 
   // Teilnehmer-Kürzel: höchstens 4 Plätze, bei mehr Personen das letzte als "+N"
   const avatarSlots = space.participants.length > MAX_AVATARS ? MAX_AVATARS - 1 : MAX_AVATARS;
@@ -683,16 +685,19 @@ export default function TerminfinderApp() {
   // Ohne geöffneten Space ist das Formular die Startseite
   const isStartPage = !space.id && !loadError && !notFoundSlug;
 
+  // Der Favorit ist der beste kommende Tag, unabhängig vom Filter "Nur meine"
+  const favoriteIso = (perfectMatches[0] || bestAlternatives[0])?.iso ?? null;
+
   const hasAnyResults = perfectMatches.length > 0 || bestAlternatives.length > 0;
   const hasVisibleResults =
     visiblePerfectMatches.length > 0 || visibleAlternatives.length > 0;
 
   return (
-    <div className={darkMode ? 'dark' : ''}>
-      <TwilightBackground isRainyNight={isRainyNight} />
+    <div className="dark">
+      <TwilightBackground mood={mood} />
 
       <div className="min-h-screen font-mono-lofi text-[#EDE8DF] sm:py-6 pb-24">
-        <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-[#13121E]/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+        <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-chrome/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
@@ -710,19 +715,29 @@ export default function TerminfinderApp() {
                     setAuthError('');
                     setView(view === 'create' ? 'vote' : 'create');
                   }}
-                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-[#0D0C14]/70 text-[#EDE8DF] border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-well/70 text-[#EDE8DF] border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
                 >
                   {view === 'create' ? 'Zurück zum Space' : '+ Neuer Space'}
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setDarkMode(!darkMode)}
-                aria-label="Theme wechseln"
-                title={isRainyNight ? 'Mood: Rainy Night' : 'Mood: Warm Sunset Desk'}
-                className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-amber-300/90 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+                onClick={() => {
+                  const next = (moodIndex + 1) % MOODS.length;
+                  setMoodIndex(next);
+                  saveMood(MOODS[next].id);
+                }}
+                aria-label={`Mood wechseln (aktuell: ${mood.name})`}
+                title={`Mood: ${mood.name}`}
+                className="p-2 rounded-lg bg-well/70 border border-amber-200/15 text-amber-300/90 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
               >
-                {darkMode ? <CloudRain className="w-4 h-4" /> : <Sunset className="w-4 h-4" />}
+                {moodIndex === 0 ? (
+                  <CloudRain className="w-4 h-4" />
+                ) : moodIndex === 1 ? (
+                  <Waves className="w-4 h-4" />
+                ) : (
+                  <Sunset className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
@@ -732,7 +747,7 @@ export default function TerminfinderApp() {
           {loadingSpace ? (
             <div className={`${surfaceClass} p-10 rounded-lg flex flex-col items-center justify-center gap-3 text-center`}>
               <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-              <p className="font-pixel text-xs text-[#9E98B3]">Lade Space...</p>
+              <p className="font-pixel text-xs text-muted">Lade Space...</p>
             </div>
           ) : view === 'create' || isStartPage ? (
             <CreateSpaceForm
@@ -746,7 +761,7 @@ export default function TerminfinderApp() {
               <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
               <div>
                 <h1 className="font-pixel text-base text-[#EDE8DF]">Verbindungsfehler</h1>
-                <p className="text-xs text-[#9E98B3] mt-1">{loadError}</p>
+                <p className="text-xs text-muted mt-1">{loadError}</p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -762,7 +777,7 @@ export default function TerminfinderApp() {
                 <button
                   type="button"
                   onClick={goToStartPage}
-                  className="px-4 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] font-pixel text-xs"
+                  className="px-4 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-[#EDE8DF] font-pixel text-xs"
                 >
                   Zur Startseite
                 </button>
@@ -773,7 +788,7 @@ export default function TerminfinderApp() {
               <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
               <div>
                 <h1 className="font-pixel text-base text-[#EDE8DF]">Space nicht gefunden</h1>
-                <p className="text-xs text-[#9E98B3] mt-1">
+                <p className="text-xs text-muted mt-1">
                   Der Link <span className="text-amber-300">?space={notFoundSlug}</span> existiert nicht oder wurde gelöscht.
                 </p>
               </div>
@@ -794,7 +809,7 @@ export default function TerminfinderApp() {
                       {space.title}
                     </h1>
                     {space.description && (
-                      <p className="text-xs sm:text-sm text-[#9E98B3] mt-1 leading-relaxed break-words">
+                      <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed break-words">
                         {space.description}
                       </p>
                     )}
@@ -812,12 +827,12 @@ export default function TerminfinderApp() {
 
                 {/* Teilnehmer-Pills */}
                 <div className="mt-4 pt-3.5 border-t border-amber-200/10 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-[#9E98B3]">
+                  <div className="flex items-center gap-1.5 text-xs text-muted">
                     <Users className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
                     <span className="font-pixel text-[11px]">
                       {space.participants.length} Teilnehmer
                       {silentCount > 0 && activeVotersCount > 0 && (
-                        <span className="font-mono-lofi text-[11px] text-[#6E6882]">
+                        <span className="font-mono-lofi text-[11px] text-faint">
                           {' '}
                           ({activeVotersCount} aktiv)
                         </span>
@@ -829,10 +844,10 @@ export default function TerminfinderApp() {
                       <span
                         key={p.id}
                         title={p.name}
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-[#12111C] ${
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-surface ${
                           currentUser?.id === p.id
                             ? 'bg-[#373A54] text-indigo-100 border border-indigo-300/60'
-                            : 'bg-[#262338] text-[#EDE8DF] border border-amber-200/20'
+                            : 'bg-chip text-[#EDE8DF] border border-amber-200/20'
                         }`}
                       >
                         {p.name.slice(0, 2).toUpperCase()}
@@ -841,7 +856,7 @@ export default function TerminfinderApp() {
                     {hiddenAvatars.length > 0 && (
                       <span
                         title={hiddenAvatars.map((p) => p.name).join(', ')}
-                        className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-[#12111C] bg-[#0D0C14] text-[#9E98B3] border border-amber-200/20"
+                        className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-surface bg-well text-muted border border-amber-200/20"
                       >
                         +{hiddenAvatars.length}
                       </span>
@@ -861,7 +876,7 @@ export default function TerminfinderApp() {
                       <Sparkles className="w-4 h-4 text-amber-400" />
                       <span>Wie heißt du?</span>
                     </div>
-                    <p className="text-xs text-[#9E98B3] leading-relaxed">
+                    <p className="text-xs text-muted leading-relaxed">
                       Danach kannst du im Kalender deine Tage eintragen.
                     </p>
                   </div>
@@ -873,7 +888,7 @@ export default function TerminfinderApp() {
                     maxLength={40}
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                    className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                   />
 
                   {space.hasPin && (
@@ -884,7 +899,7 @@ export default function TerminfinderApp() {
                       placeholder="Space-PIN eingeben"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-[#6E6882] focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-faint focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                     />
                   )}
 
@@ -918,6 +933,7 @@ export default function TerminfinderApp() {
                 onInspectDate={setInspectedDate}
                 inspectedDayStats={inspectedDayStats}
                 onApplyBatchVote={handleApplyBatchVote}
+                favoriteIso={favoriteIso}
                 onSwitchUser={() => {
                   localStorage.removeItem(`tf_user_${space.slug}`);
                   setCurrentUser(null);
@@ -946,7 +962,7 @@ export default function TerminfinderApp() {
                       className={`inline-flex items-center gap-1.5 font-pixel text-[10px] px-2.5 py-1 rounded-md border transition ${
                         onlyMyAvailable
                           ? 'bg-[#2B2E42] text-indigo-100 border-indigo-300/60'
-                          : 'bg-[#0D0C14]/75 text-[#9E98B3] border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
+                          : 'bg-well/75 text-muted border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
                       }`}
                     >
                       <Filter className="w-3 h-3" />
@@ -956,11 +972,11 @@ export default function TerminfinderApp() {
                 )}
 
                 {!hasAnyResults ? (
-                  <div className="text-center py-8 px-4 rounded-lg border border-dashed border-amber-200/20 bg-[#171624]/50 text-xs sm:text-sm text-[#9E98B3]">
+                  <div className="text-center py-8 px-4 rounded-lg border border-dashed border-amber-200/20 bg-surface/50 text-xs sm:text-sm text-muted">
                     Noch keine kommenden Tage eingetragen. Markiere oben im Kalender deine verfügbaren Tage!
                   </div>
                 ) : !hasVisibleResults ? (
-                  <div className="text-center py-6 px-4 rounded-lg border border-dashed border-amber-200/20 bg-[#171624]/50 text-xs text-[#9E98B3] space-y-2">
+                  <div className="text-center py-6 px-4 rounded-lg border border-dashed border-amber-200/20 bg-surface/50 text-xs text-muted space-y-2">
                     <p>Keine Treffer für deine verfügbaren Tage.</p>
                     <button
                       type="button"
@@ -981,11 +997,11 @@ export default function TerminfinderApp() {
                           </h2>
                         </div>
 
-                        {visiblePerfectMatches.slice(0, shownPerfect).map((item, idx) => (
+                        {visiblePerfectMatches.slice(0, shownPerfect).map((item) => (
                           <ResultCard
                             key={item.iso}
                             item={item}
-                            isTop={idx === 0}
+                            isTop={item.iso === favoriteIso}
                             isPerfect
                             onJumpToDate={() => jumpToDateMonth(item.iso)}
                           />
@@ -994,7 +1010,7 @@ export default function TerminfinderApp() {
                           <button
                             type="button"
                             onClick={() => setShownPerfect((n) => n + RESULTS_STEP)}
-                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
                           >
                             Mehr anzeigen ({visiblePerfectMatches.length - shownPerfect} weitere)
                           </button>
@@ -1004,15 +1020,15 @@ export default function TerminfinderApp() {
 
                     {visibleAlternatives.length > 0 && (
                       <div className="space-y-2.5">
-                        <h2 className="px-1 font-pixel text-xs uppercase tracking-wider text-[#9E98B3]">
+                        <h2 className="px-1 font-pixel text-xs uppercase tracking-wider text-muted">
                           {visiblePerfectMatches.length > 0 ? 'Weitere Tage' : 'Beste Tage'}
                         </h2>
 
-                        {visibleAlternatives.slice(0, shownOthers).map((item, idx) => (
+                        {visibleAlternatives.slice(0, shownOthers).map((item) => (
                           <ResultCard
                             key={item.iso}
                             item={item}
-                            isTop={visiblePerfectMatches.length === 0 && idx === 0}
+                            isTop={item.iso === favoriteIso}
                             isPerfect={false}
                             onJumpToDate={() => jumpToDateMonth(item.iso)}
                           />
@@ -1021,7 +1037,7 @@ export default function TerminfinderApp() {
                           <button
                             type="button"
                             onClick={() => setShownOthers((n) => n + RESULTS_STEP)}
-                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
                           >
                             Mehr anzeigen ({visibleAlternatives.length - shownOthers} weitere)
                           </button>
@@ -1034,7 +1050,7 @@ export default function TerminfinderApp() {
             </>
           )}
 
-          <footer className="pt-3 pb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#9E98B3]">
+          <footer className="pt-3 pb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-muted">
             <span>☕ Spätabends planen · Live-Sync</span>
             <span aria-hidden="true">·</span>
             <a

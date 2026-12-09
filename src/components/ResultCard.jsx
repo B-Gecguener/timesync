@@ -37,7 +37,7 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
       } ${
         isPerfect
           ? 'border-emerald-400/40 bg-emerald-950/25 shadow-[0_0_24px_rgba(52,211,153,0.08)]'
-          : 'bg-[#171624]/75 border-amber-200/15'
+          : 'bg-surface/75 border-amber-200/15'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -51,7 +51,7 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
               </span>
             )}
           </div>
-          <p className="text-xs text-[#9E98B3] mt-1">
+          <p className="text-xs text-muted mt-1">
             {availabilityLabel}
             {item.preferred > 0 && ` · ${item.preferred}× bevorzugt`}
             {item.silentCount > 0 &&
@@ -59,15 +59,9 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
               ` · ${item.silentCount} ohne Stimme`}
           </p>
         </div>
-
-        {item.unavailable > 0 && (
-          <span className="font-pixel text-[10px] px-2 py-0.5 rounded-md bg-rose-400/15 text-rose-300 border border-rose-400/30">
-            {item.unavailable} {item.unavailable === 1 ? 'Absage' : 'Absagen'}
-          </span>
-        )}
       </div>
 
-      <div className="w-full h-2.5 rounded-sm bg-[#0D0C14] border border-amber-200/10 p-[1px] overflow-hidden flex gap-[1px] mt-3">
+      <div className="w-full h-2.5 rounded-sm bg-well border border-amber-200/10 p-[1px] overflow-hidden flex gap-[1px] mt-3">
         <div
           style={{ width: `${preferredPct}%` }}
           className="bg-emerald-400/90 h-full transition-all duration-300"
@@ -87,7 +81,7 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
               className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
                 cfg
                   ? cfg.badgeClass
-                  : 'bg-[#0D0C14]/70 text-[#6E6882] border border-amber-200/10'
+                  : 'bg-well/70 text-faint border border-amber-200/10'
               }`}
             >
               {person.name}

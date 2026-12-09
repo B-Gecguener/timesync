@@ -7,8 +7,8 @@
  * Does not talk to the database itself; votes are passed up to App.
  */
 
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Trash2, X, AlertCircle } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { ChevronLeft, ChevronRight, Trash2, X, AlertCircle, Trophy } from 'lucide-react';
 import {
   toIsoDate,
   getDateRange,
@@ -24,10 +24,16 @@ import ResultCard from './ResultCard';
 const LONG_PRESS_MS = 350;
 // Bewegt sich der Finger vorher weiter als das, ist es ein Scrollen und keine Auswahl
 const SCROLL_SLOP_PX = 10;
+// So lange ignoriert die Aktionsleiste Klicks, nachdem sie erschienen ist: Sie springt beim Antippen
+// eines Tages unter den Finger, und der Klick danach würde sonst gleich einen Button treffen
+const BAR_ARM_MS = 400;
+// Stärke des Vibrationsimpulses beim langen Drücken (nur Android)
+const VIBRATE_MS = 30;
 
 export default function CalendarGrid({
   surfaceClass,
   currentMonth,
+  favoriteIso,
   onChangeMonth,
   currentUser,
   highlight,
@@ -50,6 +56,7 @@ export default function CalendarGrid({
   const pointerTypeRef = useRef('mouse');
   const pressStartRef = useRef({ x: 0, y: 0 });
   const longPressTimerRef = useRef(null);
+  const barShownAtRef = useRef(0);
   const gridRef = useRef(null);
   const [flashIso, setFlashIso] = useState(null);
 
@@ -109,7 +116,7 @@ export default function CalendarGrid({
       longPressTimerRef.current = setTimeout(() => {
         dragActiveRef.current = true;
         setDragPreviewDates([dateIso]);
-        navigator.vibrate?.(12);
+        navigator.vibrate?.(VIBRATE_MS);
       }, LONG_PRESS_MS);
     } else {
       dragActiveRef.current = true;
@@ -189,8 +196,16 @@ export default function CalendarGrid({
     return () => grid.removeEventListener('touchmove', blockScrollWhileSelecting);
   }, []);
 
+  const barIsArmed = () => performance.now() - barShownAtRef.current > BAR_ARM_MS;
+
+  // Merken, wann die Aktionsleiste erscheint (vor dem Klick, der auf das Antippen folgt)
+  const hasSelection = selectedDates.length > 0;
+  useLayoutEffect(() => {
+    if (hasSelection) barShownAtRef.current = performance.now();
+  }, [hasSelection]);
+
   const handleVoteAction = (status) => {
-    if (selectedDates.length === 0) return;
+    if (selectedDates.length === 0 || !barIsArmed()) return;
     const datesToUpdate = [...selectedDates];
     setSelectedDates([]);
     onApplyBatchVote(datesToUpdate, status);
@@ -235,14 +250,14 @@ export default function CalendarGrid({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between px-1">
-        <h2 className="font-pixel text-xs uppercase tracking-wider text-[#9E98B3]">
+        <h2 className="font-pixel text-xs uppercase tracking-wider text-muted">
           {currentUser ? `Kalender (${currentUser.name})` : 'Space-Kalender'}
         </h2>
         {currentUser && (
           <button
             type="button"
             onClick={onSwitchUser}
-            className="text-xs text-[#9E98B3] hover:text-amber-300 underline decoration-amber-400/40 underline-offset-4 transition"
+            className="text-xs text-muted hover:text-amber-300 underline decoration-amber-400/40 underline-offset-4 transition"
           >
             Wechseln
           </button>
@@ -265,7 +280,7 @@ export default function CalendarGrid({
             onClick={() =>
               onChangeMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
             }
-            className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+            className="p-2 rounded-lg bg-well/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -279,7 +294,7 @@ export default function CalendarGrid({
               onClick={() =>
                 onChangeMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
               }
-              className="font-pixel text-[10px] px-2 py-0.5 rounded-md bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-amber-300 hover:border-amber-400/40 transition"
+              className="font-pixel text-[10px] px-2 py-0.5 rounded-md bg-well/80 border border-amber-200/15 text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
             >
               Heute
             </button>
@@ -291,19 +306,19 @@ export default function CalendarGrid({
             onClick={() =>
               onChangeMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
             }
-            className="p-2 rounded-lg bg-[#0D0C14]/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+            className="p-2 rounded-lg bg-well/70 border border-amber-200/15 text-[#EDE8DF] hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
         {currentUser ? (
-          <p className="text-[11px] text-[#9E98B3] text-center">
+          <p className="text-[11px] text-muted text-center">
             Tage antippen · gedrückt halten und ziehen für einen Zeitraum
           </p>
         ) : (
           <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2.5">
-            <p className="text-[11px] text-[#9E98B3] leading-snug">
+            <p className="text-[11px] text-muted leading-snug">
               Tippe auf einen Tag, um zu sehen, wer kann. Eigene Tage kannst du eintragen, sobald du deinen Namen eingegeben hast.
             </p>
           </div>
@@ -313,7 +328,7 @@ export default function CalendarGrid({
           {WEEKDAYS.map((dayName) => (
             <div
               key={dayName}
-              className="font-pixel text-[10px] uppercase text-[#9E98B3] py-1"
+              className="font-pixel text-[10px] uppercase text-muted py-1"
             >
               {dayName}
             </div>
@@ -345,6 +360,7 @@ export default function CalendarGrid({
             const isInspected = !currentUser && inspectedDate === iso;
             const isToday = iso === todayIso;
             const stats = dayStatsMap[iso];
+            const isFavorite = iso === favoriteIso;
             // Mit Namen zeigen die Punkte nur die anderen, die eigene Wahl steht in der Feldfarbe
             const dots = stats
               ? ['preferred', 'maybe', 'unavailable'].filter((key) =>
@@ -359,7 +375,7 @@ export default function CalendarGrid({
                 key={iso}
                 type="button"
                 data-date={iso}
-                aria-label={formatDateFull(iso)}
+                aria-label={isFavorite ? `${formatDateFull(iso)} (Favorit)` : formatDateFull(iso)}
                 aria-pressed={isSelected}
                 onPointerDown={(e) => handleCalendarPointerDown(e, iso)}
                 onKeyDown={(e) => {
@@ -379,9 +395,14 @@ export default function CalendarGrid({
                 className={`relative aspect-square rounded-lg border flex flex-col items-center justify-between p-1 transition ${
                   myCfg
                     ? myCfg.dayClass
-                    : 'bg-[#0D0C14]/65 border-amber-200/10 text-[#EDE8DF] hover:bg-[#222034]/80 hover:border-amber-200/25'
-                } ${isSelected || isInspected ? 'ring-2 ring-indigo-300/70 shadow-[0_0_14px_rgba(165,180,252,0.35)] scale-[1.03] z-10' : ''} ${flashIso === iso ? 'day-flash' : ''}`}
+                    : 'bg-well/65 border-amber-200/10 text-[#EDE8DF] hover:bg-well-hover/80 hover:border-amber-200/25'
+                } ${isSelected || isInspected ? 'ring-2 ring-indigo-300/70 shadow-[0_0_14px_rgba(165,180,252,0.35)] scale-[1.03] z-10' : ''} ${isFavorite ? 'outline-2 -outline-offset-1 outline-amber-400/90' : ''} ${flashIso === iso ? 'day-flash' : ''}`}
               >
+                {isFavorite && (
+                  <span className="absolute -top-1.5 -right-1.5 z-10 w-4 h-4 rounded-full bg-amber-400 text-[#12111C] inline-flex items-center justify-center shadow-[0_1px_4px_rgba(0,0,0,0.5)]">
+                    <Trophy className="w-2.5 h-2.5" aria-hidden="true" />
+                  </span>
+                )}
                 <span
                   className={`text-xs font-bold leading-none mt-0.5 ${
                     isToday
@@ -407,7 +428,7 @@ export default function CalendarGrid({
         </div>
 
         {/* Legende: Punkte zeigen die Stimmen der anderen (die eigenen Tage erkennt man an der Feldfarbe) */}
-        <div className="pt-3 border-t border-amber-200/10 space-y-1.5 text-[11px] text-[#9E98B3]">
+        <div className="pt-3 border-t border-amber-200/10 space-y-1.5 text-[11px] text-muted">
           <div className="font-pixel text-[11px] uppercase tracking-wider text-[#EDE8DF]/80">
             {currentUser ? 'Punkte = Stimmen der anderen' : 'Alle Teilnehmer'}
           </div>
@@ -418,13 +439,19 @@ export default function CalendarGrid({
                 {cfg.label}
               </span>
             ))}
+            {favoriteIso && (
+              <span className="inline-flex items-center gap-1.5">
+                <Trophy className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                Favorit
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* AKTIONSLEISTE FÜR AUSGEWÄHLTE ZEITSPANNE */}
       {currentUser && selectedDates.length > 0 && (
-        <div className="sticky bottom-3 z-20 bg-[#141320]/95 backdrop-blur-md p-4 rounded-lg border border-amber-400/60 shadow-[0_14px_40px_rgba(0,0,0,0.65),0_0_20px_rgba(245,158,11,0.12)] space-y-3">
+        <div className="sticky bottom-3 z-20 bg-bar/95 backdrop-blur-md p-4 rounded-lg border border-amber-400/60 shadow-[0_14px_40px_rgba(0,0,0,0.65),0_0_20px_rgba(245,158,11,0.12)] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <span className="font-pixel text-[10px] uppercase tracking-wider text-amber-400">
@@ -439,16 +466,18 @@ export default function CalendarGrid({
                   type="button"
                   onClick={() => handleVoteAction(null)}
                   title="Auswahl im Kalender löschen"
-                  className="p-2 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-rose-300 hover:border-rose-400/40 transition"
+                  className="p-2 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-rose-300 hover:border-rose-400/40 transition"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setSelectedDates([])}
+                onClick={() => {
+                  if (barIsArmed()) setSelectedDates([]);
+                }}
                 aria-label="Auswahl aufheben"
-                className="p-2 rounded-lg bg-[#0D0C14]/80 border border-amber-200/15 text-[#9E98B3] hover:text-[#EDE8DF] hover:border-amber-200/35 transition"
+                className="p-2 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-[#EDE8DF] hover:border-amber-200/35 transition"
               >
                 <X className="w-4 h-4" />
               </button>

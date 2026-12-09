@@ -1,7 +1,7 @@
 /*
  * Purely decorative background: gradient, window with skyline and rain,
  * plant, coffee mug and a scanline overlay.
- * isRainyNight switches between the two colour moods.
+ * The mood (colours for gradient and illustration) comes from src/constants/moods.js.
  */
 
 import React from 'react';
@@ -17,26 +17,19 @@ const RAIN_STREAKS = [
   { x1: 158, y1: 68, x2: 150, y2: 104, delay: '1.6s', dur: '2.3s' },
 ];
 
-export default function TwilightBackground({ isRainyNight }) {
+export default function TwilightBackground({ mood }) {
+  const sc = mood.scene;
   return (
     <>
       {/* Full-Viewport Cozy Twilight Background */}
       <div
         aria-hidden="true"
         className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-colors duration-700"
-        style={{
-          background: isRainyNight
-            ? 'linear-gradient(160deg, #12111C 0%, #171525 50%, #1E1B2E 100%)'
-            : 'linear-gradient(160deg, #1F171A 0%, #261A20 50%, #2D1D24 100%)',
-        }}
+        style={{ background: sc.page }}
       >
         <div
           className="absolute inset-0 transition-opacity duration-700"
-          style={{
-            background: isRainyNight
-              ? 'radial-gradient(circle at 16% 84%, rgba(245, 158, 11, 0.14) 0%, rgba(245, 158, 11, 0.04) 36%, transparent 66%), radial-gradient(circle at 82% 20%, rgba(129, 140, 248, 0.08) 0%, transparent 52%)'
-              : 'radial-gradient(circle at 16% 84%, rgba(245, 158, 11, 0.20) 0%, rgba(251, 146, 60, 0.07) 38%, transparent 68%), radial-gradient(circle at 82% 20%, rgba(244, 114, 182, 0.10) 0%, transparent 54%)',
-          }}
+          style={{ background: sc.glow }}
         />
 
         <svg
@@ -45,26 +38,16 @@ export default function TwilightBackground({ isRainyNight }) {
         >
           <defs>
             <linearGradient id="lofiWindowSky" x1="0" y1="0" x2="0" y2="1">
-              {isRainyNight ? (
-                <>
-                  <stop offset="0%" stopColor="#161526" />
-                  <stop offset="65%" stopColor="#221F38" />
-                  <stop offset="100%" stopColor="#2C2645" />
-                </>
-              ) : (
-                <>
-                  <stop offset="0%" stopColor="#251A24" />
-                  <stop offset="60%" stopColor="#3B2329" />
-                  <stop offset="100%" stopColor="#5C342B" />
-                </>
-              )}
+              <stop offset="0%" stopColor={sc.sky[0]} />
+              <stop offset="65%" stopColor={sc.sky[1]} />
+              <stop offset="100%" stopColor={sc.sky[2]} />
             </linearGradient>
             <clipPath id="windowGlassClip">
               <rect x="44" y="16" width="164" height="148" rx="3" />
             </clipPath>
           </defs>
 
-          <rect x="38" y="10" width="176" height="160" rx="5" fill="#0B0A12" opacity="0.85" />
+          <rect x="38" y="10" width="176" height="160" rx="5" fill={sc.frame} opacity="0.85" />
           <rect x="44" y="16" width="164" height="148" rx="3" fill="url(#lofiWindowSky)" />
 
           <g clipPath="url(#windowGlassClip)">
@@ -72,16 +55,16 @@ export default function TwilightBackground({ isRainyNight }) {
               cx="176"
               cy="42"
               r="11"
-              fill={isRainyNight ? '#FDE68A' : '#FDBA74'}
-              opacity={isRainyNight ? '0.28' : '0.35'}
+              fill={sc.moon}
+              opacity={sc.moonOpacity}
             />
-            {isRainyNight && <circle cx="181" cy="39" r="9.5" fill="#181729" />}
+            <circle cx="181" cy="39" r="9.5" fill={sc.moonCut} />
             <rect x="68" y="34" width="2" height="2" fill="#EDE8DF" opacity="0.35" />
             <rect x="114" y="28" width="2" height="2" fill="#EDE8DF" opacity="0.25" />
             <rect x="142" y="48" width="1.5" height="1.5" fill="#FDE68A" opacity="0.3" />
             <path
               d="M44 164 L44 128 L66 128 L66 116 L92 116 L92 132 L120 132 L120 110 L152 110 L152 126 L180 126 L180 118 L208 118 L208 164 Z"
-              fill="#0E0D17"
+              fill={sc.skyline}
               opacity="0.72"
             />
             <rect x="74" y="124" width="3" height="4" fill="#F59E0B" opacity="0.35" />
@@ -96,7 +79,7 @@ export default function TwilightBackground({ isRainyNight }) {
                 y1={streak.y1}
                 x2={streak.x2}
                 y2={streak.y2}
-                stroke={isRainyNight ? '#C7D2FE' : '#FDE68A'}
+                stroke={sc.rain}
                 strokeWidth="1"
                 strokeLinecap="round"
                 className="lofi-rain-streak"
@@ -105,17 +88,17 @@ export default function TwilightBackground({ isRainyNight }) {
             ))}
           </g>
 
-          <rect x="124" y="16" width="4" height="148" fill="#0B0A12" />
-          <rect x="44" y="88" width="164" height="4" fill="#0B0A12" />
-          <rect x="30" y="168" width="192" height="8" rx="2" fill="#09080F" />
+          <rect x="124" y="16" width="4" height="148" fill={sc.frame} />
+          <rect x="44" y="88" width="164" height="4" fill={sc.frame} />
+          <rect x="30" y="168" width="192" height="8" rx="2" fill={sc.desk} />
           <rect x="30" y="168" width="192" height="1.5" fill="#F59E0B" opacity="0.16" />
 
-          <path d="M58 168 L62 154 L76 154 L80 168 Z" fill="#0A0910" />
+          <path d="M58 168 L62 154 L76 154 L80 168 Z" fill={sc.prop} />
           <path d="M69 154 C65 144, 56 143, 55 148 C61 148, 66 151, 69 154 Z" fill="#131A18" />
           <path d="M69 154 C72 142, 82 141, 84 147 C78 147, 72 150, 69 154 Z" fill="#16211E" />
           <path d="M69 154 C68 141, 70 135, 73 136 C73 142, 71 149, 69 154 Z" fill="#192622" />
 
-          <rect x="166" y="156" width="14" height="12" rx="2" fill="#0A0910" />
+          <rect x="166" y="156" width="14" height="12" rx="2" fill={sc.prop} />
           <path d="M180 158 C185 158, 185 165, 180 165" fill="none" stroke="#0A0910" strokeWidth="2" />
           <path
             d="M170 153 Q168 149 171 145"
@@ -144,7 +127,7 @@ export default function TwilightBackground({ isRainyNight }) {
         style={{
           backgroundImage:
             'repeating-linear-gradient(0deg, rgba(237, 232, 223, 0.03) 0px, rgba(237, 232, 223, 0.03) 1px, transparent 1px, transparent 3px)',
-          boxShadow: 'inset 0 0 110px rgba(8, 7, 14, 0.72)',
+          boxShadow: `inset 0 0 110px ${sc.vignette}`,
         }}
       />
     </>

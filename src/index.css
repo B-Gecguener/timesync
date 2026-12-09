@@ -6,10 +6,35 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Mood colours: the values come from src/constants/moods.js (CSS variables set on <html>) */
+:root {
+  /* Standardwerte (Rainy Night), bis die Stimmung aus src/constants/moods.js gesetzt ist */
+  --c-page: #12111C;
+  --c-muted: #9E98B3;
+  --c-faint: #6E6882;
+  --c-well: #0D0C14;
+  --c-well-hover: #222034;
+  --c-surface: #171624;
+  --c-header: #13121E;
+  --c-bar: #141320;
+  --c-chip: #262338;
+}
+
+@theme inline {
+  --color-muted: var(--c-muted);
+  --color-faint: var(--c-faint);
+  --color-well: var(--c-well);
+  --color-well-hover: var(--c-well-hover);
+  --color-surface: var(--c-surface);
+  --color-chrome: var(--c-header);
+  --color-bar: var(--c-bar);
+  --color-chip: var(--c-chip);
+}
+
 @layer base {
   body {
     font-family: 'JetBrains Mono', monospace;
-    background-color: #12111C;
+    background-color: var(--c-page, #12111C);
     color: #EDE8DF;
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;

@@ -39,7 +39,7 @@ export default function MyDaysSummary({ surfaceClass, myVotedDays, onJumpToDate 
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 text-[11px] text-[#9E98B3]">
+          <div className="flex items-center gap-2 text-[11px] text-muted">
             {counts.preferred > 0 && (
               <span className="inline-flex items-center gap-1 text-emerald-300">
                 <span className="w-2 h-2 rounded-xs bg-emerald-400" />
@@ -61,9 +61,9 @@ export default function MyDaysSummary({ surfaceClass, myVotedDays, onJumpToDate 
           </div>
 
           {expanded ? (
-            <ChevronUp className="w-4 h-4 text-[#9E98B3]" />
+            <ChevronUp className="w-4 h-4 text-muted" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-[#9E98B3]" />
+            <ChevronDown className="w-4 h-4 text-muted" />
           )}
         </div>
       </button>
