@@ -32,7 +32,7 @@ Pointer/touch handlers (onPointerDown, onPointerMove, onPointerUp) allow tapping
 Selecting dates opens a sticky bottom action bar to apply a status across the entire selection (or clear votes via the trash icon):
 preferred ("Bevorzugt" — Sage/Mint green)
 maybe ("Nicht bevorzugt" — Candlelight amber)
-unavailable ("Nicht kann" — Dusty rose)
+unavailable ("Kann nicht" — Dusty rose)
 Votes are stored in space.votes using the key format ${dateIso}_${participantId}.
 Live Match Ranking (useMemo):
 Aggregates all voted dates and separates them into 100 % Match · Alle können! (zero unavailable votes and all participants accounted for) and Beste Tage / Weitere Tage.
