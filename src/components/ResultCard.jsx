@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { ArrowUp, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { STATUS_CONFIG } from '../constants/voting';
 
 export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
@@ -22,6 +22,7 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
     <div
       onClick={onJumpToDate}
       role={onJumpToDate ? 'button' : undefined}
+      title={onJumpToDate ? 'Im Kalender zeigen' : undefined}
       tabIndex={onJumpToDate ? 0 : undefined}
       onKeyDown={(e) => {
         if (onJumpToDate && (e.key === 'Enter' || e.key === ' ')) {
@@ -94,12 +95,6 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
             </span>
           );
         })}
-        {onJumpToDate && (
-          <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#9E98B3] group-hover:text-amber-300 group-focus-visible:text-amber-300 transition">
-            <ArrowUp className="w-3 h-3" />
-            Im Kalender zeigen
-          </span>
-        )}
       </div>
     </div>
   );
