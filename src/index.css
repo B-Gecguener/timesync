@@ -18,6 +18,7 @@
   --c-header: #13121E;
   --c-bar: #141320;
   --c-chip: #262338;
+  --c-section: #C5C1D1; /* Überschriften über der Ergebnisliste */
   /* Feste Farben (gleich in allen Stimmungen) */
   --c-ink: #EDE8DF;       /* normaler Text */
   --c-on-accent: #12111C; /* Text auf Amber-Knöpfen und dem Favorit-Punkt */
@@ -27,6 +28,7 @@
 @theme inline {
   --color-muted: var(--c-muted);
   --color-faint: var(--c-faint);
+  --color-section: var(--c-section);
   --color-well: var(--c-well);
   --color-well-hover: var(--c-well-hover);
   --color-surface: var(--c-surface);

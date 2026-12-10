@@ -10,7 +10,7 @@
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   Calendar, Share2, Check, AlertCircle,
-  CloudRain, Sunset, Waves, Loader2, RefreshCw, SlidersHorizontal, Filter
+  CloudRain, Gamepad2, Mountain, Loader2, RefreshCw, SlidersHorizontal, Filter
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -28,8 +28,11 @@ import CreateSpaceForm from './components/CreateSpaceForm';
 import CalendarGrid from './components/CalendarGrid';
 import ResultCard from './components/ResultCard';
 
+// Symbol im Mood-Knopf, passend zur Stimmung (nach id, nicht nach Position in der Liste)
+const MOOD_ICONS = { night: CloudRain, gameboy: Gamepad2, slate: Mountain };
+
 // So viele Ergebnis-Karten auf einmal (beide Gruppen zusammen); "Mehr anzeigen" holt so viele dazu
-const RESULTS_STEP = 4;
+const RESULTS_STEP = 5;
 
 // Wahl für "mindestens so lang" über der Ergebnisliste (Stunden)
 const MIN_HOURS_OPTIONS = [1, 2, 3, 4];
@@ -780,13 +783,10 @@ export default function TerminfinderApp() {
                 title={`Mood: ${mood.name}`}
                 className="p-2 rounded-lg bg-well/70 border border-amber-200/15 text-amber-300/90 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
               >
-                {moodIndex === 0 ? (
-                  <CloudRain className="w-4 h-4" />
-                ) : moodIndex === 1 ? (
-                  <Waves className="w-4 h-4" />
-                ) : (
-                  <Sunset className="w-4 h-4" />
-                )}
+                {(() => {
+                  const MoodIcon = MOOD_ICONS[mood.id] || CloudRain;
+                  return <MoodIcon className="w-4 h-4" aria-hidden="true" />;
+                })()}
               </button>
             </div>
           </div>
@@ -1006,7 +1006,7 @@ export default function TerminfinderApp() {
                 <div className="flex items-center justify-between gap-2 px-1">
                   <h2
                     className={`type-heading ${
-                      visiblePerfectMatches.length > 0 ? 'text-emerald-300' : 'text-muted'
+                      visiblePerfectMatches.length > 0 ? 'text-emerald-300' : 'text-section'
                     }`}
                   >
                     {visiblePerfectMatches.length > 0 ? 'Alle können' : 'Beste Zeitfenster'}
@@ -1120,7 +1120,7 @@ export default function TerminfinderApp() {
                       <div className="space-y-2.5">
                         {/* Ohne "Alle können"-Gruppe steht "Beste Zeitfenster" schon oben */}
                         {visiblePerfectMatches.length > 0 && (
-                          <h2 className="px-1 pt-2 type-heading text-muted">Weitere Zeitfenster</h2>
+                          <h2 className="px-1 pt-2 type-heading text-section">Weitere Zeitfenster</h2>
                         )}
 
                         {shownAlternatives.map((item) => (

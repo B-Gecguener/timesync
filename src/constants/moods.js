@@ -20,6 +20,8 @@ export const MOODS = [
       '--c-header': '#13121E',
       '--c-bar': '#141320',
       '--c-chip': '#262338',
+      // Überschriften über der Ergebnisliste ("Beste Zeitfenster"), überall gleich gut lesbar
+      '--c-section': '#C5C1D1',
     },
     scene: {
       page: 'linear-gradient(160deg, #12111C 0%, #171525 50%, #1E1B2E 100%)',
@@ -37,32 +39,36 @@ export const MOODS = [
     },
   },
   {
-    id: 'teal',
-    name: 'Dusk Teal',
+    // Grün wie das Display des ersten Game Boy (Oliv). Früher "Dusk Teal", dann "Moss".
+    // Dunkle Karten und helle Nebentexte, damit Text und Abstimmungsfarben gut lesbar bleiben
+    id: 'gameboy',
+    name: 'Game Boy',
     vars: {
-      '--c-page': '#081316',
-      '--c-muted': '#8FB4B8',
-      '--c-faint': '#6F9196',
-      '--c-well': '#050E11',
-      '--c-well-hover': '#112328',
-      '--c-surface': '#0B191D',
-      '--c-header': '#081316',
-      '--c-bar': '#091518',
-      '--c-chip': '#11232A',
+      '--c-page': '#152210',
+      '--c-muted': '#BFD196',
+      '--c-faint': '#9EB277',
+      '--c-well': '#080F06',
+      '--c-well-hover': '#1D3016',
+      '--c-surface': '#0E180A',
+      '--c-header': '#0E180A',
+      '--c-bar': '#0F1A0B',
+      '--c-chip': '#24391B',
+      // Überschriften über der Ergebnisliste ("Beste Zeitfenster"), überall gleich gut lesbar
+      '--c-section': '#C4D69A',
     },
     scene: {
-      page: 'linear-gradient(160deg, #081316 0%, #0B1A1E 50%, #10252A 100%)',
-      glow: 'radial-gradient(circle at 82% 20%, rgba(45, 212, 191, 0.09) 0%, transparent 52%)',
-      sky: ['#091518', '#0D2428', '#14353A'],
-      frame: '#040A0C',
-      desk: '#030809',
-      prop: '#040A0C',
-      skyline: '#050F13',
-      moon: '#BFF3EA',
-      moonOpacity: 0.3,
-      moonCut: '#0B1C20',
-      rain: '#A7F3E6',
-      vignette: 'rgba(2, 7, 9, 0.75)',
+      page: 'linear-gradient(160deg, #131F0E 0%, #182A12 50%, #1F3517 100%)',
+      glow: 'none',
+      sky: ['#17280F', '#22391A', '#306230'],
+      frame: '#070D05',
+      desk: '#050A04',
+      prop: '#070D05',
+      skyline: '#0D1A09',
+      moon: '#C9DC6A',
+      moonOpacity: 0.34,
+      moonCut: '#1C3015',
+      rain: '#C9DC8A',
+      vignette: 'rgba(5, 9, 3, 0.68)',
     },
   },
   {
@@ -78,6 +84,8 @@ export const MOODS = [
       '--c-header': '#131518',
       '--c-bar': '#15171A',
       '--c-chip': '#2A2F35',
+      // Überschriften über der Ergebnisliste ("Beste Zeitfenster"), überall gleich gut lesbar
+      '--c-section': '#BFC5CD',
     },
     scene: {
       page: 'linear-gradient(160deg, #121417 0%, #171A1E 50%, #1E2228 100%)',
@@ -99,9 +107,10 @@ export const MOODS = [
 // Gespeicherte Auswahl lesen (unbekannter oder fehlender Wert: erste Stimmung)
 export const loadMoodIndex = () => {
   try {
-    // "plum" gibt es nicht mehr: wer es gewählt hatte, bekommt jetzt "slate"
+    // Umbenannte Stimmungen: "plum" ist jetzt "slate", "teal" und "moss" sind jetzt "gameboy"
+    const RENAMED = { plum: 'slate', teal: 'gameboy', moss: 'gameboy' };
     const saved = localStorage.getItem(STORAGE_KEY);
-    const id = saved === 'plum' ? 'slate' : saved;
+    const id = RENAMED[saved] || saved;
     const index = MOODS.findIndex((mood) => mood.id === id);
     return index >= 0 ? index : 0;
   } catch {
