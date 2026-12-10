@@ -305,13 +305,13 @@ export default function CalendarGrid({
                       if (currentUser && (e.key === ' ' || isMultiSelecting)) selection.toggleItem(iso);
                       else setOpenDay(iso);
                     }}
-                    // Tage ohne eigene Stimme ohne Kasten; vergangene Tage gedimmt; heute mit Ring;
+                    // Tage ohne eigene Stimme ohne Kasten; vergangene Tage gedimmt; heute mit Kästchen um die Zahl;
                     // der Favorit nur mit Pokal (kein Amber-Rahmen neben dem gelben "Notfalls")
                     className={`relative aspect-square rounded-lg border flex flex-col items-center justify-between p-1 transition ${
                       myCfg
                         ? myCfg.dayClass
                         : isToday
-                          ? 'border-amber-400/85 text-amber-300 hover:bg-well-hover/60'
+                          ? 'border-transparent text-ink hover:bg-well-hover/60 hover:border-amber-200/20'
                           : `border-transparent hover:bg-well-hover/60 hover:border-amber-200/20 ${
                               isPast ? 'text-ink/35' : 'text-ink'
                             }`
@@ -323,8 +323,13 @@ export default function CalendarGrid({
                       </span>
                     )}
                     <span
-                      className={`text-xs font-bold leading-none mt-0.5 ${
-                        isToday && myCfg ? 'underline decoration-amber-400 decoration-2 underline-offset-2' : ''
+                      // Heute: Zahl in einem hellen Kästchen. Neutral statt Amber, damit es nicht wie
+                      // "Notfalls" aussieht. Die negativen Ränder halten die Zahl auf derselben Höhe wie
+                      // an den anderen Tagen (kein mt-0.5 hier, sonst rutscht sie 4px tiefer)
+                      className={`text-xs font-bold leading-none ${
+                        isToday
+                          ? 'mt-0 -mb-[2px] h-4 sm:-mt-px sm:-mb-[3px] sm:h-[18px] min-w-[20px] px-1 inline-flex items-center justify-center rounded-[5px] bg-ink/95 text-slate-950'
+                          : 'mt-0.5'
                       }`}
                     >
                       {day}

@@ -29,7 +29,7 @@ import CalendarGrid from './components/CalendarGrid';
 import ResultCard from './components/ResultCard';
 
 // So viele Ergebnis-Karten auf einmal (beide Gruppen zusammen); "Mehr anzeigen" holt so viele dazu
-const RESULTS_STEP = 5;
+const RESULTS_STEP = 4;
 
 // Wahl für "mindestens so lang" über der Ergebnisliste (Stunden)
 const MIN_HOURS_OPTIONS = [1, 2, 3, 4];
@@ -725,9 +725,10 @@ export default function TerminfinderApp() {
   // Der Favorit ist das beste kommende Zeitfenster, unabhängig vom Filter "Nur meine"
   // Bei Gleichstand (gleich viele Leute, gleich lang, gleich viele "Bevorzugt") gibt es mehrere
   // Favoriten: alle bekommen den Pokal, statt dass nur das frühere Datum gewinnt
-  // Erst ab zwei Personen mit Stimmen: bei nur einer wäre jeder ihrer Tage "Favorit"
+  // Pokal nur, wenn am besten Termin mindestens zwei Personen können. Sonst wäre bei nur
+  // einer Zusage jeder Tag mit dieser einen Stimme ein (gleichwertiger) "Favorit".
   const favorites =
-    results.length > 0 && activeVotersCount >= 2
+    results.length > 0 && results[0].availableCount >= 2
       ? results.filter((r) => isSameRank(r, results[0]))
       : [];
   const favoriteKeys = new Set(favorites.map((r) => r.key));
