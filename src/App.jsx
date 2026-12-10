@@ -1164,7 +1164,7 @@ export default function TerminfinderApp() {
               </>
             )}
             <a
-              href="/datenschutz.html"
+              href={`${import.meta.env.BASE_URL}datenschutz.html`}
               target="_blank"
               rel="noopener"
               className="hover:text-amber-300 underline underline-offset-4"
