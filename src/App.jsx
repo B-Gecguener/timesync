@@ -1141,36 +1141,44 @@ export default function TerminfinderApp() {
             </>
           )}
 
-          <footer className="pt-3 pb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-muted">
+          <footer className="pt-3 pb-2 flex flex-col items-center gap-y-6 text-[11px] text-muted">
             {/* "Neuer Space" war früher oben im Kopf */}
             {/* Im Formular steht "Zurück zum Space" schon oben im Kopf */}
             {space.id && !loadingSpace && view !== 'create' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreateError('');
-                    setAuthError('');
-                    // Sonst öffnet der Kalender beim Zurückkommen den zuletzt angesprungenen Tag erneut
-                    setHighlight(null);
-                    setView('create');
-                    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-                  }}
-                  className="hover:text-amber-300 underline underline-offset-4"
-                >
-                  + Neuen Space erstellen
-                </button>
-                <span aria-hidden="true">·</span>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateError('');
+                  setAuthError('');
+                  // Sonst öffnet der Kalender beim Zurückkommen den zuletzt angesprungenen Tag erneut
+                  setHighlight(null);
+                  setView('create');
+                  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+                }}
+                className="hover:text-amber-300 underline underline-offset-4"
+              >
+                + Neuen Space erstellen
+              </button>
             )}
-            <a
-              href={`${import.meta.env.BASE_URL}datenschutz.html`}
-              target="_blank"
-              rel="noopener"
-              className="hover:text-amber-300 underline underline-offset-4"
-            >
-              Datenschutz
-            </a>
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+              <a
+                href={`${import.meta.env.BASE_URL}datenschutz.html`}
+                target="_blank"
+                rel="noopener"
+                className="hover:text-amber-300 underline underline-offset-4"
+              >
+                Datenschutz
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href={`${import.meta.env.BASE_URL}impressum.html`}
+                target="_blank"
+                rel="noopener"
+                className="hover:text-amber-300 underline underline-offset-4"
+              >
+                Impressum
+              </a>
+            </div>
           </footer>
         </main>
       </div>
