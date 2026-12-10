@@ -725,7 +725,11 @@ export default function TerminfinderApp() {
   // Der Favorit ist das beste kommende Zeitfenster, unabhängig vom Filter "Nur meine"
   // Bei Gleichstand (gleich viele Leute, gleich lang, gleich viele "Bevorzugt") gibt es mehrere
   // Favoriten: alle bekommen den Pokal, statt dass nur das frühere Datum gewinnt
-  const favorites = results.length > 0 ? results.filter((r) => isSameRank(r, results[0])) : [];
+  // Erst ab zwei Personen mit Stimmen: bei nur einer wäre jeder ihrer Tage "Favorit"
+  const favorites =
+    results.length > 0 && activeVotersCount >= 2
+      ? results.filter((r) => isSameRank(r, results[0]))
+      : [];
   const favoriteKeys = new Set(favorites.map((r) => r.key));
   const favoriteIsos = favorites.map((r) => r.iso);
   const isFavoriteTie = favorites.length > 1;
