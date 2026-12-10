@@ -68,6 +68,7 @@
  * Zwei Größen für Pixel-Beschriftungen (Titel wie App-Name und Space-Name sind eigene Größen):
  * type-heading: Abschnitts-Überschriften und große Hauptknöpfe
  * type-label:   Knöpfe, Chips, Spaltenköpfe, Formular-Beschriftungen
+ * (dazu type-field-label: größere Feld-Beschriftungen im "Neuen Space"-Formular)
  */
 @utility type-heading {
   font-family: 'Silkscreen', monospace;
@@ -82,6 +83,16 @@
   font-size: 10px;
   line-height: 1.3;
   letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Feld-Beschriftungen im "Neuen Space"-Formular: größer als type-label, weil die
+   Pixel-Schrift bei 10px am Handy zu dünn und schwer lesbar ist */
+@utility type-field-label {
+  font-family: 'Silkscreen', monospace;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 

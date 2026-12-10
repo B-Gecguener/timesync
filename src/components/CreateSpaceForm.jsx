@@ -13,7 +13,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 const selectClass =
-  'min-w-0 px-2.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink/75 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
+  'min-w-0 px-2.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition';
 
 export default function CreateSpaceForm({ surfaceClass, saving, createError, onCreateSpace }) {
   const [title, setTitle] = useState('');
@@ -39,14 +39,14 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
         <h1 className="font-pixel text-xl sm:text-2xl text-ink tracking-tight">
           Neuen Space erstellen
         </h1>
-        <p className="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed">
+        <p className="text-sm text-section mt-1.5 leading-relaxed">
           Link teilen, alle tragen ihre Tage ein – TimeSync findet den besten Termin.
         </p>
       </div>
 
       <div className={`space-y-4 ${surfaceClass} p-4 sm:p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
         <div>
-          <label className="block type-label text-muted mb-1.5">
+          <label className="block type-field-label text-section mb-1.5">
             Space-Name *
           </label>
           <input
@@ -56,12 +56,12 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
         <div>
-          <label className="block type-label text-muted mb-1.5">
+          <label className="block type-field-label text-section mb-1.5">
             Notiz (Optional)
           </label>
           <input
@@ -70,13 +70,13 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
             maxLength={300}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+            className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block type-label text-muted mb-1.5">
+            <label className="block type-field-label text-section mb-1.5">
               Startmonat
             </label>
             <div className="flex gap-2">
@@ -110,11 +110,11 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
           </div>
 
           <div>
-            <label className="block type-label text-muted mb-1.5">
+            <label className="block type-field-label text-section mb-1.5">
               Space-PIN (Optional)
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-muted/80 absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-muted absolute left-3.5 top-3" />
               <input
                 type="text"
                 inputMode="numeric"
@@ -123,10 +123,10 @@ export default function CreateSpaceForm({ surfaceClass, saving, createError, onC
                 aria-describedby="pin-help"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
               />
             </div>
-            <p id="pin-help" className="text-[11px] text-muted mt-1.5 leading-snug">
+            <p id="pin-help" className="text-xs text-section mt-1.5 leading-snug">
               Leer lassen = jeder mit dem Link kann beitreten.
             </p>
           </div>
