@@ -739,7 +739,9 @@ export default function TerminfinderApp() {
       <TwilightBackground mood={mood} />
 
       <div className="min-h-screen font-mono-lofi text-ink sm:py-6 pb-24">
-        <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-chrome/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+        {/* Äußerer Rahmen mit sm:px-4 wie <main>: Header ist auf dem Desktop genau so breit wie die Karten */}
+        <div className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto sm:px-4">
+        <header className="bg-chrome/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
@@ -784,6 +786,7 @@ export default function TerminfinderApp() {
             </div>
           </div>
         </header>
+        </div>
 
         <main className="max-w-lg mx-auto px-4 pt-5 sm:pt-6 space-y-5">
           {loadingSpace ? (
@@ -844,8 +847,9 @@ export default function TerminfinderApp() {
             </div>
           ) : (
             <>
-              <section className={`${surfaceClass} p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
-                <div className="flex items-start justify-between gap-3">
+              <section className={`${surfaceClass} p-4 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
+                {/* Ohne Beschreibung: Titel und Knopf auf einer Mittellinie */}
+                <div className={`flex justify-between gap-3 ${space.description ? 'items-start' : 'items-center'}`}>
                   <div className="min-w-0">
                     <h1 className="font-pixel text-lg sm:text-xl leading-snug text-ink break-words">
                       {space.title}
@@ -860,7 +864,8 @@ export default function TerminfinderApp() {
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-on-accent type-label border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(245,158,11,0.22)] active:translate-y-[1px] transition"
+                    // Nebenaktion: umrandet statt gefüllt, damit "Mitmachen" der einzige Hauptknopf ist
+                    className="shrink-0 h-9 flex items-center gap-1.5 px-3 rounded-lg bg-well/70 text-amber-300 type-label border border-amber-400/40 hover:border-amber-400/70 hover:bg-well-hover active:translate-y-[1px] transition"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
                     {copied ? 'Kopiert!' : 'Einladen'}
@@ -923,9 +928,9 @@ export default function TerminfinderApp() {
               {!currentUser && (
                 <form
                   onSubmit={handleJoin}
-                  className={`${surfaceClass} border-amber-400/30 p-4 rounded-lg space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.4),inset_0_0_24px_rgba(245,158,11,0.04)]`}
+                  className={`${surfaceClass} border-amber-400/30 p-4 rounded-lg space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}
                 >
-                  <label htmlFor="join-name" className="block type-heading text-amber-300">
+                  <label htmlFor="join-name" className="block type-heading text-ink">
                     Wie heißt du?
                   </label>
 
@@ -938,12 +943,12 @@ export default function TerminfinderApp() {
                       placeholder="Space-PIN"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                      className="w-full h-11 px-3.5 rounded-lg bg-well/80 border border-amber-200/15 text-base text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                     />
                   )}
 
-                  {/* Name und Knopf in einer Zeile */}
-                  <div className="flex gap-2">
+                  {/* Name und Knopf in einer Zeile; auf sehr schmalen Handys untereinander */}
+                  <div className="flex flex-col min-[360px]:flex-row gap-2">
                     <input
                       id="join-name"
                       type="text"
@@ -952,12 +957,13 @@ export default function TerminfinderApp() {
                       maxLength={40}
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
-                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                      // text-base = 16px: verhindert, dass iOS beim Antippen hineinzoomt
+                      className="w-full min-[360px]:flex-1 min-w-0 h-11 shrink-0 px-3.5 rounded-lg bg-well/80 border border-amber-200/15 text-base text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                     />
                     <button
                       type="submit"
                       disabled={saving}
-                      className="shrink-0 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-on-accent type-heading border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_3px_14px_rgba(245,158,11,0.22)] transition active:translate-y-[1px]"
+                      className="shrink-0 h-11 px-5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-on-accent type-heading border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] transition active:translate-y-[1px]"
                     >
                       {saving ? '...' : 'Mitmachen'}
                     </button>
