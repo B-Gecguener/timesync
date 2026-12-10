@@ -24,20 +24,22 @@ Users create a space with a Group Title, optional Description, Start Month (YYYY
 Automatically generates a URL-safe slug (converting German umlauts ä, ö, ü, ß) and shares spaces via the ?space=<slug> query parameter.
 Frictionless Guest Join:
 Visitors enter their first name (and PIN if protected) to join. Entering an existing participant's name restores their session across devices.
-Unauthenticated visitors can still tap any calendar day to inspect its vote breakdown (inspectedDate) without logging in.
-Interactive Calendar with Tap & Drag Multi-Select:
-Monday-to-Sunday monthly grid (Mo–So) with month navigation and a "Heute" shortcut.
-Pointer/touch handlers (onPointerDown, onPointerMove, onPointerUp) allow tapping single days or dragging across date ranges (getDateRange) to select multiple dates at once.
-3-Tier Batch Availability Voting:
-Selecting dates opens a sticky bottom action bar to apply a status across the entire selection (or clear votes via the trash icon):
+Unauthenticated visitors can still tap any calendar day to see, hour by hour, how the group voted (read-only) without logging in.
+Votes in 1-hour steps (08:00–24:00, constants/hours.js):
+Every space works with hours; there is no setting for it. Hour 18 means 18:00–19:00.
+Month view (CalendarGrid.jsx): Monday-to-Sunday grid (Mo–So) with month navigation and a "Heute" shortcut. Tapping a day opens its hour list. A long press and drag (mouse: drag) selects several days, which then get the same hours at once: "Ganzer Tag" (8–24), "Tagsüber" (8–18) or "Abends" (18–24). Each day is coloured by your strongest vote that day (Bevorzugt before Notfalls before Kann nicht); small dots show how the others voted. The exact hours are in the day view.
+Day view (DayHours.jsx): tap or drag hours, or use the same three quick buttons, then pick a status. Each row also shows how the group voted for that hour. Below the list is the best time slot of that day.
+Tap / drag selection for both views lives in hooks/useDragSelection.js.
+3-Tier Availability Voting:
+A sticky bottom action bar applies a status to the selection (or clears it via the trash icon):
 preferred ("Bevorzugt" — Sage/Mint green)
-maybe ("Nicht bevorzugt" — Candlelight amber)
+maybe ("Notfalls" — Candlelight amber)
 unavailable ("Kann nicht" — Dusty rose)
-Votes are stored in space.votes using the key format ${dateIso}_${participantId}.
-Live Match Ranking (useMemo):
-Aggregates all voted dates and separates them into 100 % Match · Alle können! (zero unavailable votes and all participants accounted for) and Beste Tage / Weitere Tage.
-Sorted by: highest total available count (preferred + maybe), most preferred votes, fewest unavailable votes, and chronological order.
-Clicking any ResultCard jumps the calendar directly to that date's month.
+Votes are stored in space.votes using the key format ${dateIso}_${hour}_${participantId}.
+Live Ranking of time slots (utils/availability.js):
+For each upcoming day the app finds the best slot: the people who said "Bevorzugt" or "Notfalls" for every hour in it. Most people wins, then the longest slot, then the most "Bevorzugt", then the earliest start. Slots where everyone who voted can come are listed under 100 % Match · Alle können!, the rest under Beste Zeitfenster / Weitere Zeitfenster, sorted the same way across days.
+Above the list, "Mind. 1/2/3/4 Std." hides shorter slots, and "Nur meine" shows only slots in which you can for the whole time.
+Clicking any ResultCard opens that day with the slot highlighted.
 Native Sharing: Uses the Web Share API (navigator.share) on mobile devices with automatic clipboard copy fallback.
 
 App.jsx
@@ -61,8 +63,8 @@ VITE_SUPABASE_ANON_KEY — Public anon key exposed to the Vite frontend.
 Routing & Fallback Behavior:
 Opening the root URL without parameters shows the "Neuen Space erstellen" form.
 README.md
-Creating a new space inserts a row into spaces and updates the browser URL via window.history.pushState to ?space=<slug>.
-Opening any URL with ?space=<slug> fetches that space, its participants, and its votes directly from Supabase.
+Creating a new space calls the create_space function and updates the browser URL via window.history.pushState to ?space=<slug>.
+Opening any URL with ?space=<slug> loads that space, its participants, and its votes through the get_space function.
 Hybrid Session Persistence:
 Cloud data (spaces, participants, votes) lives in Supabase PostgreSQL.
 Active guest identity per space remains cached locally in localStorage under tf_user_<slug> so returning visitors stay logged in on their device.   
@@ -89,7 +91,7 @@ CREATE TABLE participants (
   UNIQUE(space_id, name)
 );
 
--- 3. Calendar votes (one vote per person per date)
+-- 3. Calendar votes (one vote per person per date; supabase/add-hours.sql adds an hour column)
 CREATE TABLE votes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   space_id UUID REFERENCES spaces(id) ON DELETE CASCADE NOT NULL,
@@ -106,9 +108,9 @@ CREATE INDEX idx_participants_space ON participants(space_id);
 CREATE INDEX idx_votes_space ON votes(space_id);
 
 Data Mapping in App.jsx
-votes DB rows → UI state map: Rows { date_iso, participant_id, status } are flattened into space.votes using the key ${date_iso}_${participant_id}.   
+votes DB rows → UI state map: get_space returns one entry per person and day, { date_iso, participant_id, hours: { "18": "p", ... } } (p/m/u = preferred/maybe/unavailable). The app flattens it into space.votes using the key ${date_iso}_${hour}_${participant_id}.   
 README.md
-Unique constraint conflict handling: Batch calendar updates use .upsert(rows, { onConflict: 'space_id,participant_id,date_iso' }) so tapping or dragging across previously voted dates cleanly overwrites existing statuses.
+Batch vote updates: the client sends the selected dates and hours in one set_votes call (p_dates × p_hours; status null removes the votes) and overwrites existing votes for those hours.
 3. Role Grants, Security (RLS) & Maintenance
 After creating the tables above, run supabase/secure-access.sql in the SQL Editor. It
 - enables Row Level Security and revokes all direct table access from anon and authenticated,
@@ -118,6 +120,8 @@ After creating the tables above, run supabase/secure-access.sql in the SQL Edito
 
 Anyone who has a space's link can still view it. Anyone who has the link (and PIN, if set) can vote under any name, since there are no accounts.
 Limits
+Run supabase/add-hours.sql after the other scripts, then deploy the new app right away. It adds votes.hour (0–23, unique per person, date and hour), turns every existing day vote into the hours 8–23 with the same status, and replaces get_space and set_votes. The 750-day limit per person is now checked once per set_votes call (distinct days), not per row.
+
 Run supabase/add-limits.sql: title 100, note 300 and name 40 characters; 40 people per space; 750 voted days per person, at most 5 years ahead; 30 new spaces per hour and 2000 in total (across all users).
 
 Automatic Cleanup (pg_cron)

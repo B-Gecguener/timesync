@@ -76,6 +76,15 @@ const monthTitleFormat = new Intl.DateTimeFormat('de-DE', { month: 'long', year:
 
 export const formatDateFull = (iso) => fullDateFormat.format(parseIsoDate(iso));
 
+// "Do., 10. Dez." – das Jahr nur, wenn es nicht das laufende ist
+const compactDateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+export const formatDateCompact = (iso) => {
+  const date = parseIsoDate(iso);
+  return date.getFullYear() === new Date().getFullYear()
+    ? compactDateFormat.format(date)
+    : fullDateFormat.format(date);
+};
+
 export const formatDateShort = (iso) => shortDateFormat.format(parseIsoDate(iso));
 
 export const formatMonthTitle = (date) => monthTitleFormat.format(date);

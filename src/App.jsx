@@ -4,13 +4,13 @@
  * - Creates groups, handles joining and saves votes (Supabase functions)
  * - Reloads in the background when someone else makes a change (Realtime Broadcast)
  * - Remembers who you are in each group (localStorage, including the group PIN)
- * - Calculates the ranking of the best upcoming days
+ * - Calculates the ranking of the best upcoming time slots (1-hour steps)
  * - Renders the header, group info, join form, results and error screens
  */
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
-  Calendar, Users, Share2, Check, Sparkles, AlertCircle,
-  CloudRain, Sunset, Waves, Trophy, Loader2, RefreshCw, Filter
+  Calendar, Share2, Check, AlertCircle,
+  CloudRain, Sunset, Waves, Loader2, RefreshCw, SlidersHorizontal, Filter
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -19,20 +19,23 @@ import {
   toIsoDate,
   toMonthKey,
   parseMonthKey,
-  formatDateFull,
 } from './utils/dateHelpers';
+import { STATUS_FROM_CODE } from './constants/hours';
+import { voteKey, indexVotes, computeRanking, isSameRank } from './utils/availability';
 import { MOODS, loadMoodIndex, saveMood } from './constants/moods';
 import TwilightBackground from './components/TwilightBackground';
 import CreateSpaceForm from './components/CreateSpaceForm';
 import CalendarGrid from './components/CalendarGrid';
-import MyDaysSummary from './components/MyDaysSummary';
 import ResultCard from './components/ResultCard';
 
-// So viele Ergebnis-Karten pro Liste auf einmal
-const RESULTS_STEP = 10;
+// So viele Ergebnis-Karten auf einmal (beide Gruppen zusammen); "Mehr anzeigen" holt so viele dazu
+const RESULTS_STEP = 5;
+
+// Wahl für "mindestens so lang" über der Ergebnisliste (Stunden)
+const MIN_HOURS_OPTIONS = [1, 2, 3, 4];
 
 // So viele Teilnehmer-Kürzel im Space-Kopf, der Rest wird als "+N" zusammengefasst
-const MAX_AVATARS = 4;
+const MAX_AVATARS = 5;
 
 // Platzhalter, solange kein Space geöffnet ist (Startseite)
 const NO_SPACE = { id: null, slug: '', title: '', participants: [], votes: {} };
@@ -46,7 +49,7 @@ const SERVER_ERRORS = {
   ts_too_long: 'Die Eingabe ist zu lang.',
   ts_too_many_spaces: 'Gerade können keine neuen Spaces erstellt werden. Bitte später erneut versuchen.',
   ts_group_full: 'Dieser Space ist voll (maximal 40 Personen).',
-  ts_vote_limit: 'Du hast die maximale Anzahl an Tagen erreicht.',
+  ts_vote_limit: 'Du hast die maximale Anzahl an Tagen erreicht (750).',
   ts_date_too_far: 'Dieser Tag liegt zu weit in der Zukunft.',
 };
 
@@ -54,11 +57,16 @@ const SERVER_ERRORS = {
 const limitCode = (err) =>
   Object.keys(SERVER_ERRORS).find((code) => code.startsWith('ts_') && err?.message?.includes(code));
 
-// Antwort von get_space / create_space in den UI-State übersetzen
+// Antwort von get_space / create_space in den UI-State übersetzen.
+// Stimmen kommen pro Person und Tag als { "18": "p", ... } und werden zu
+// einzelnen Einträgen "datum_stunde_person" -> Status.
 const toSpace = (data) => {
   const votes = {};
   data.votes.forEach((v) => {
-    votes[`${v.date_iso}_${v.participant_id}`] = v.status;
+    Object.entries(v.hours || {}).forEach(([hour, code]) => {
+      const status = STATUS_FROM_CODE[code];
+      if (status) votes[voteKey(v.date_iso, Number(hour), v.participant_id)] = status;
+    });
   });
   return {
     id: data.id,
@@ -72,13 +80,82 @@ const toSpace = (data) => {
   };
 };
 
+// localStorage kann werfen (z. B. Cookies/Websitedaten blockiert, privater Modus).
+// Dann hält die App die Anmeldung nur im Speicher (bis zum Neuladen), statt abzustürzen.
+const memoryStore = new Map();
+const storage = {
+  get(key) {
+    if (memoryStore.has(key)) return memoryStore.get(key);
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      memoryStore.delete(key);
+    } catch {
+      memoryStore.set(key, value);
+    }
+  },
+  remove(key) {
+    memoryStore.delete(key);
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // nichts zu tun
+    }
+  },
+};
+
+const userKey = (slug) => `tf_user_${slug}`;
+
 const readSavedPin = (slug) => {
   try {
-    return JSON.parse(localStorage.getItem(`tf_user_${slug}`))?.pin || '';
+    return JSON.parse(storage.get(userKey(slug)))?.pin || '';
   } catch {
     return '';
   }
 };
+
+// Heutiges Datum in lokaler Zeit
+const getTodayIso = () => {
+  const now = new Date();
+  return toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
+};
+
+// Kanäle, die sich gerade noch schließen (siehe Live-Synchronisierung)
+const closingChannels = new Map();
+
+// Kopiert Text in die Zwischenablage. Die moderne API gibt es nur in sicheren
+// Kontexten (HTTPS); sonst greift der alte Weg über ein verstecktes Textfeld.
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // weiter mit dem Fallback
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export default function TerminfinderApp() {
   const [moodIndex, setMoodIndex] = useState(loadMoodIndex);
@@ -95,15 +172,21 @@ export default function TerminfinderApp() {
   const [voteError, setVoteError] = useState('');
   const [createError, setCreateError] = useState('');
 
-  // Kalender-Monatsansicht & Tag-Inspektion (für Gäste)
+  // Kalender-Monatsansicht
   const [currentMonth, setCurrentMonth] = useState(() =>
     parseMonthKey(toMonthKey(new Date()))
   );
-  const [inspectedDate, setInspectedDate] = useState(null);
-  const [highlight, setHighlight] = useState(null); // Tag, den die Ansicht zeigen und kurz hervorheben soll
+  // Tag (und Zeitfenster), den der Kalender öffnen und kurz hervorheben soll
+  const [highlight, setHighlight] = useState(null);
+  const [minHours, setMinHours] = useState(1);
+  // Lokales Datum von heute: ältere Tage zählen nicht mehr fürs Ranking
+  const [todayIso, setTodayIso] = useState(getTodayIso);
   const [onlyMyAvailable, setOnlyMyAvailable] = useState(false);
-  const [shownPerfect, setShownPerfect] = useState(RESULTS_STEP);
-  const [shownOthers, setShownOthers] = useState(RESULTS_STEP);
+  const [shownResults, setShownResults] = useState(RESULTS_STEP);
+  // Filter (Mindestdauer, "Nur meine") stecken hinter einem Knopf
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Solange ein Tag offen ist, wird die Ergebnisliste ausgeblendet
+  const [dayOpen, setDayOpen] = useState(false);
 
   // Aktueller Nutzer im Space
   const [currentUser, setCurrentUser] = useState(null);
@@ -181,6 +264,9 @@ export default function TerminfinderApp() {
       if (silent && writesAtStart !== writeCountRef.current) return;
 
       if (!data) {
+        // Alten Space (und damit seinen Live-Kanal) nicht im Hintergrund weiterlaufen lassen
+        syncedVotesRef.current = {};
+        setSpace(NO_SPACE);
         setNotFoundSlug(slug);
         return;
       }
@@ -195,6 +281,8 @@ export default function TerminfinderApp() {
     } catch (err) {
       console.error('Fehler beim Laden des Spaces:', err);
       if (!silent && !isOutdated()) {
+        syncedVotesRef.current = {};
+        setSpace(NO_SPACE);
         setLoadError('Space konnte nicht geladen werden. Prüfe deine Internetverbindung.');
       }
     } finally {
@@ -217,6 +305,8 @@ export default function TerminfinderApp() {
   useEffect(() => {
     const loadFromUrl = () => {
       const slug = new URLSearchParams(window.location.search).get('space');
+      // Zurück/Vorwärts verlässt auch das "Neuer Space"-Formular
+      setView('vote');
       fetchSpaceBySlug(slug, { resetMonth: true });
     };
 
@@ -229,33 +319,55 @@ export default function TerminfinderApp() {
   useEffect(() => {
     if (!space.id) return;
 
+    const spaceId = space.id;
+    const topic = `space-live-${spaceId}`;
     const refresh = () => fetchSpaceBySlug(space.slug, { resetMonth: false, silent: true });
-    // Beim ersten Verbinden sind die Daten gerade erst geladen. Nur nach einem
-    // Fehler oder Abbruch muss neu geladen werden, was verpasst worden sein kann.
-    let isUpToDate = true;
-    const channel = supabase
-      .channel(`space-live-${space.id}`)
-      .on('broadcast', { event: 'changed' }, refresh)
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && !isUpToDate) refresh();
-        isUpToDate = false;
-      });
-    channelRef.current = { spaceId: space.id, channel };
+    let cancelled = false;
+    let channel = null;
+
+    const connect = async () => {
+      // supabase.channel() gibt einen gleichnamigen Kanal zurück, der sich noch schließt
+      // (z. B. schnell A -> B -> A). Den erst fertig schließen lassen, sonst bleibt Live-Sync tot.
+      const closing = closingChannels.get(topic);
+      if (closing) await closing;
+      if (cancelled) return;
+
+      // Beim ersten Verbinden sind die Daten gerade erst geladen. Nur nach einem
+      // Fehler, Abbruch oder Warten muss neu geladen werden, was verpasst worden sein kann.
+      let isUpToDate = !closing;
+      channel = supabase
+        .channel(topic)
+        .on('broadcast', { event: 'changed' }, refresh)
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED' && !isUpToDate) refresh();
+          isUpToDate = false;
+        });
+      channelRef.current = { spaceId, channel };
+    };
+    connect();
 
     return () => {
-      channelRef.current = null;
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (!channel) return;
+      if (channelRef.current?.channel === channel) channelRef.current = null;
+      const removal = supabase
+        .removeChannel(channel)
+        .catch(() => {})
+        .finally(() => {
+          if (closingChannels.get(topic) === removal) closingChannels.delete(topic);
+        });
+      closingChannels.set(topic, removal);
     };
   }, [space.id, space.slug, fetchSpaceBySlug]);
 
-  // Inspektions-, Filter- & Fehler-States beim Space-Wechsel zurücksetzen
+  // Filter- & Fehler-States beim Space-Wechsel zurücksetzen
   useEffect(() => {
-    setInspectedDate(null);
     setHighlight(null);
+    setMinHours(1);
     setOnlyMyAvailable(false);
     setVoteError('');
-    setShownPerfect(RESULTS_STEP);
-    setShownOthers(RESULTS_STEP);
+    setShownResults(RESULTS_STEP);
+    setFiltersOpen(false);
   }, [space.slug]);
 
   // Gespeicherten Nutzer gegen aktuelle Teilnehmerliste validieren
@@ -263,14 +375,14 @@ export default function TerminfinderApp() {
     if (loadingSpace) return;
 
     try {
-      const saved = localStorage.getItem(`tf_user_${space.slug}`);
+      const saved = storage.get(userKey(space.slug));
       if (!saved) {
         setCurrentUser(null);
         return;
       }
       const parsedUser = JSON.parse(saved);
       if (!parsedUser?.id || !parsedUser?.name) {
-        localStorage.removeItem(`tf_user_${space.slug}`);
+        storage.remove(userKey(space.slug));
         setCurrentUser(null);
         return;
       }
@@ -290,17 +402,17 @@ export default function TerminfinderApp() {
       if (matchedParticipant) {
         setCurrentUser(matchedParticipant);
         if (matchedParticipant.id !== parsedUser.id) {
-          localStorage.setItem(
-            `tf_user_${space.slug}`,
+          storage.set(
+            userKey(space.slug),
             JSON.stringify({ ...matchedParticipant, pin: parsedUser.pin })
           );
         }
       } else {
-        localStorage.removeItem(`tf_user_${space.slug}`);
+        storage.remove(userKey(space.slug));
         setCurrentUser(null);
       }
     } catch {
-      localStorage.removeItem(`tf_user_${space.slug}`);
+      storage.remove(userKey(space.slug));
       setCurrentUser(null);
     }
   }, [space.slug, space.participants, space.hasPin, loadingSpace]);
@@ -318,10 +430,33 @@ export default function TerminfinderApp() {
     };
   }, []);
 
-  const jumpToDateMonth = useCallback((iso) => {
+  // "Heute" um Mitternacht weiterschalten, auch wenn der Tab offen bleibt.
+  // Nach dem Aufwachen (Tab im Hintergrund, Gerät im Ruhezustand) direkt prüfen.
+  useEffect(() => {
+    let timer;
+    const update = () => {
+      setTodayIso(getTodayIso());
+      const now = new Date();
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      clearTimeout(timer);
+      timer = setTimeout(update, nextMidnight - now + 1000);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    update();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  // Tag im Kalender öffnen (optional mit Zeitfenster, das kurz aufleuchtet)
+  const openDayInCalendar = useCallback((iso, start = null, end = null) => {
     const parsed = parseIsoDate(iso);
     setCurrentMonth(new Date(parsed.getFullYear(), parsed.getMonth(), 1));
-    setHighlight({ iso, id: Date.now() });
+    setHighlight({ iso, start, end, id: Date.now() });
   }, []);
 
   // Neuen Space in Supabase speichern & URL aktualisieren
@@ -411,7 +546,7 @@ export default function TerminfinderApp() {
       }
 
       const { participant } = data;
-      localStorage.setItem(`tf_user_${slug}`, JSON.stringify({ ...participant, pin }));
+      storage.set(userKey(slug), JSON.stringify({ ...participant, pin }));
       setSpace((prev) => {
         if (prev.participants.some((p) => p.id === participant.id)) return prev;
         return { ...prev, participants: [...prev.participants, participant] };
@@ -428,15 +563,20 @@ export default function TerminfinderApp() {
     }
   };
 
-  // Status auf ausgewählte Tage anwenden (Optimistic UI + Supabase)
-  const handleApplyBatchVote = async (datesToUpdate, status) => {
-    if (!currentUser || datesToUpdate.length === 0) return;
+  // Status auf ausgewählte Tage und Stunden anwenden (Optimistic UI + Supabase)
+  const handleApplyVote = async (datesToUpdate, hoursToUpdate, status) => {
+    if (!currentUser || datesToUpdate.length === 0 || hoursToUpdate.length === 0) return;
     setVoteError('');
+
+    const { id: spaceId, slug } = space;
+    const participantId = currentUser.id;
+    const keys = datesToUpdate.flatMap((dateIso) =>
+      hoursToUpdate.map((hour) => voteKey(dateIso, hour, participantId))
+    );
 
     setSpace((prev) => {
       const nextVotes = { ...prev.votes };
-      datesToUpdate.forEach((dateIso) => {
-        const key = `${dateIso}_${currentUser.id}`;
+      keys.forEach((key) => {
         if (status === null) {
           delete nextVotes[key];
         } else {
@@ -446,9 +586,6 @@ export default function TerminfinderApp() {
       return { ...prev, votes: nextVotes };
     });
 
-    const { id: spaceId, slug } = space;
-    const participantId = currentUser.id;
-    const keys = datesToUpdate.map((dateIso) => `${dateIso}_${participantId}`);
     const withVotes = (votes, source) => {
       const next = { ...votes };
       keys.forEach((key) => {
@@ -466,6 +603,7 @@ export default function TerminfinderApp() {
           p_pin: readSavedPin(slug),
           p_participant_id: participantId,
           p_dates: datesToUpdate,
+          p_hours: hoursToUpdate,
           p_status: status,
         })
       );
@@ -489,7 +627,7 @@ export default function TerminfinderApp() {
       setSpace((prev) => ({ ...prev, votes: withVotes(prev.votes, syncedVotesRef.current) }));
 
       if (failure === 'bad_pin' || failure === 'unknown_participant') {
-        localStorage.removeItem(`tf_user_${slug}`);
+        storage.remove(userKey(slug));
         setCurrentUser(null);
         setAuthError(SERVER_ERRORS[failure]);
       }
@@ -509,7 +647,7 @@ export default function TerminfinderApp() {
       try {
         await navigator.share({
           title: space.title,
-          text: `Wann hast du Zeit für "${space.title}"? Trage deine Tage im Kalender ein:`,
+          text: `Wann hast du Zeit für "${space.title}"? Trage deine Zeiten im Kalender ein:`,
           url: shareUrl,
         });
         return;
@@ -518,206 +656,110 @@ export default function TerminfinderApp() {
       }
     }
 
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    if (await copyToClipboard(shareUrl)) {
       setCopied(true);
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
       copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       window.prompt('Link zum Teilen kopieren:', shareUrl);
     }
   };
 
-  // Lokales Datum von heute: ältere Tage zählen nicht mehr fürs Ranking
-  const now = new Date();
-  const todayIso = toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
 
-  // Gruppenstatistik & Live-Ranking (basiert auf aktiven Abstimmenden)
-  const {
-    dayStatsMap,
-    perfectMatches,
-    bestAlternatives,
-    activeVotersCount,
-    silentCount,
-  } = useMemo(() => {
-    const totalParticipants = space.participants.length;
-    const participantIdSet = new Set(space.participants.map((p) => p.id));
-    const activeDatesSet = new Set();
-    const activeVoterIds = new Set();
+  // Stimmen gruppiert: { datum: { personId: { stunde: status } } }
+  const votesByDate = useMemo(() => indexVotes(space.votes), [space.votes]);
 
-    Object.entries(space.votes).forEach(([key, status]) => {
-      if (!status) return;
-      const [dateIso, participantId] = key.split('_');
-      if (dateIso) activeDatesSet.add(dateIso);
-      if (participantId && participantIdSet.has(participantId)) {
-        activeVoterIds.add(participantId);
-      }
-    });
+  // Live-Ranking: bestes Zeitfenster pro kommendem Tag
+  const { results, activeCount: activeVotersCount } = useMemo(
+    () => computeRanking(votesByDate, space.participants, todayIso, { minHours }),
+    [votesByDate, space.participants, todayIso, minHours]
+  );
+  const silentCount = Math.max(0, space.participants.length - activeVotersCount);
 
-    const activeCount = activeVoterIds.size;
-    const withoutVotes = Math.max(0, totalParticipants - activeCount);
-    const statsMap = {};
-    const evaluated = [];
+  // "Nur meine": nur Zeitfenster, in denen ich selbst die ganze Zeit kann
+  const myResults = useMemo(() => {
+    if (!currentUser || !onlyMyAvailable) return null;
+    return computeRanking(votesByDate, space.participants, todayIso, {
+      minHours,
+      requiredId: currentUser.id,
+    }).results;
+  }, [currentUser, onlyMyAvailable, votesByDate, space.participants, todayIso, minHours]);
 
-    Array.from(activeDatesSet)
-      .sort()
-      .forEach((dateIso) => {
-        let preferred = 0;
-        let maybe = 0;
-        let unavailable = 0;
-        const details = [];
+  const visibleResults = myResults || results;
+  const visiblePerfectMatches = visibleResults.filter((r) => r.isPerfect);
+  const visibleAlternatives = visibleResults.filter((r) => !r.isPerfect);
+  // Gemeinsames Limit: erst die "Alle können"-Termine, dann die weiteren
+  const shownPerfectMatches = visiblePerfectMatches.slice(0, shownResults);
+  const shownAlternatives = visibleAlternatives.slice(
+    0,
+    Math.max(0, shownResults - visiblePerfectMatches.length)
+  );
+  const hiddenResultCount = visibleResults.length - shownPerfectMatches.length - shownAlternatives.length;
 
-        space.participants.forEach((p) => {
-          const status = space.votes[`${dateIso}_${p.id}`];
-          if (status === 'preferred') preferred++;
-          else if (status === 'maybe') maybe++;
-          else if (status === 'unavailable') unavailable++;
-          details.push({ ...p, status });
-        });
+  // Abmelden, um unter einem anderen Namen weiterzumachen
+  const handleSwitchUser = () => {
+    storage.remove(userKey(space.slug));
+    setCurrentUser(null);
+    setOnlyMyAvailable(false);
+  };
 
-        const availableCount = preferred + maybe;
-        const isPerfect =
-          activeCount > 0 && unavailable === 0 && availableCount === activeCount;
-
-        const entry = {
-          iso: dateIso,
-          label: formatDateFull(dateIso),
-          preferred,
-          maybe,
-          unavailable,
-          availableCount,
-          totalParticipants,
-          activeVotersCount: activeCount,
-          silentCount: withoutVotes,
-          isPerfect,
-          details,
-        };
-
-        // Im Kalender bleiben auch vergangene Tage sichtbar, im Ranking nicht
-        statsMap[dateIso] = entry;
-        if (dateIso >= todayIso && (preferred > 0 || maybe > 0 || unavailable > 0)) {
-          evaluated.push(entry);
-        }
-      });
-
-    const sorted = [...evaluated].sort((a, b) => {
-      if (b.availableCount !== a.availableCount) return b.availableCount - a.availableCount;
-      if (b.preferred !== a.preferred) return b.preferred - a.preferred;
-      if (a.unavailable !== b.unavailable) return a.unavailable - b.unavailable;
-      return a.iso.localeCompare(b.iso);
-    });
-
-    return {
-      dayStatsMap: statsMap,
-      perfectMatches: sorted.filter((d) => d.isPerfect),
-      bestAlternatives: sorted.filter((d) => !d.isPerfect),
-      activeVotersCount: activeCount,
-      silentCount: withoutVotes,
-    };
-  }, [space, todayIso]);
-
-  // Eigene markierte Tage für schnelle Übersicht & Sprungfunktion
-  const myVotedDays = useMemo(() => {
-    if (!currentUser) return [];
-    const suffix = `_${currentUser.id}`;
-    return Object.entries(space.votes)
-      .filter(([key, status]) => key.endsWith(suffix) && Boolean(status))
-      .map(([key, status]) => ({
-        iso: key.slice(0, -suffix.length),
-        status,
-      }))
-      .sort((a, b) => a.iso.localeCompare(b.iso));
-  }, [currentUser, space.votes]);
-
-  // Gefilterte Ergebnislisten ("Nur meine")
-  const { visiblePerfectMatches, visibleAlternatives } = useMemo(() => {
-    if (!currentUser || !onlyMyAvailable) {
-      return {
-        visiblePerfectMatches: perfectMatches,
-        visibleAlternatives: bestAlternatives,
-      };
-    }
-
-    const isMine = (item) => {
-      const status = space.votes[`${item.iso}_${currentUser.id}`];
-      return status === 'preferred' || status === 'maybe';
-    };
-
-    return {
-      visiblePerfectMatches: perfectMatches.filter(isMine),
-      visibleAlternatives: bestAlternatives.filter(isMine),
-    };
-  }, [currentUser, onlyMyAvailable, perfectMatches, bestAlternatives, space.votes]);
-
-  const inspectedDayStats = useMemo(() => {
-    if (currentUser || !inspectedDate) return null;
-    if (dayStatsMap[inspectedDate]) return dayStatsMap[inspectedDate];
-
-    return {
-      iso: inspectedDate,
-      label: formatDateFull(inspectedDate),
-      preferred: 0,
-      maybe: 0,
-      unavailable: 0,
-      availableCount: 0,
-      totalParticipants: space.participants.length,
-      activeVotersCount,
-      silentCount,
-      isPerfect: false,
-      details: space.participants.map((p) => ({ ...p, status: undefined })),
-    };
-  }, [
-    currentUser,
-    inspectedDate,
-    dayStatsMap,
-    space.participants,
-    activeVotersCount,
-    silentCount,
-  ]);
+  const filterActive = minHours > 1 || onlyMyAvailable;
 
   const surfaceClass = 'bg-surface/75 backdrop-blur-md border border-amber-200/15';
 
   // Teilnehmer-Kürzel: höchstens 4 Plätze, bei mehr Personen das letzte als "+N"
   const avatarSlots = space.participants.length > MAX_AVATARS ? MAX_AVATARS - 1 : MAX_AVATARS;
-  const visibleAvatars = space.participants.slice(0, avatarSlots);
-  const hiddenAvatars = space.participants.slice(avatarSlots);
+  // Das eigene Kürzel steht immer vorne, damit es nie im "+N" verschwindet
+  const orderedParticipants = currentUser
+    ? [
+        ...space.participants.filter((p) => p.id === currentUser.id),
+        ...space.participants.filter((p) => p.id !== currentUser.id),
+      ]
+    : space.participants;
+  const visibleAvatars = orderedParticipants.slice(0, avatarSlots);
+  const hiddenAvatars = orderedParticipants.slice(avatarSlots);
 
   // Ohne geöffneten Space ist das Formular die Startseite
   const isStartPage = !space.id && !loadError && !notFoundSlug;
 
-  // Der Favorit ist der beste kommende Tag, unabhängig vom Filter "Nur meine"
-  const favoriteIso = (perfectMatches[0] || bestAlternatives[0])?.iso ?? null;
+  // Der Favorit ist das beste kommende Zeitfenster, unabhängig vom Filter "Nur meine"
+  // Bei Gleichstand (gleich viele Leute, gleich lang, gleich viele "Bevorzugt") gibt es mehrere
+  // Favoriten: alle bekommen den Pokal, statt dass nur das frühere Datum gewinnt
+  const favorites = results.length > 0 ? results.filter((r) => isSameRank(r, results[0])) : [];
+  const favoriteKeys = new Set(favorites.map((r) => r.key));
+  const favoriteIsos = favorites.map((r) => r.iso);
+  const isFavoriteTie = favorites.length > 1;
+  const hasAnyVotes = Object.keys(votesByDate).some((iso) => iso >= todayIso);
 
-  const hasAnyResults = perfectMatches.length > 0 || bestAlternatives.length > 0;
-  const hasVisibleResults =
-    visiblePerfectMatches.length > 0 || visibleAlternatives.length > 0;
+  const hasAnyResults = results.length > 0;
+  const hasVisibleResults = visibleResults.length > 0;
 
   return (
     <div className="dark">
       <TwilightBackground mood={mood} />
 
-      <div className="min-h-screen font-mono-lofi text-[#EDE8DF] sm:py-6 pb-24">
+      <div className="min-h-screen font-mono-lofi text-ink sm:py-6 pb-24">
         <header className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto bg-chrome/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
-              <span className="font-pixel text-base sm:text-lg tracking-tight text-[#EDE8DF]">
+              <span className="font-pixel text-base sm:text-lg tracking-tight text-ink">
                 TimeSync
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              {!isStartPage && (
+              {/* Nur im Formular: zurück zum offenen Space ("+ Neuen Space" steht im Footer) */}
+              {view === 'create' && space.id && (
                 <button
                   type="button"
                   onClick={() => {
                     setCreateError('');
-                    setAuthError('');
-                    setView(view === 'create' ? 'vote' : 'create');
+                    setView('vote');
                   }}
-                  className="font-pixel text-[11px] px-3 py-1.5 rounded-lg bg-well/70 text-[#EDE8DF] border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
+                  className="h-[34px] inline-flex items-center type-label px-3 rounded-lg bg-well/70 text-ink border border-amber-200/15 hover:border-amber-400/40 hover:text-amber-300 transition active:translate-y-[1px]"
                 >
-                  {view === 'create' ? 'Zurück zum Space' : '+ Neuer Space'}
+                  Zurück zum Space
                 </button>
               )}
               <button
@@ -747,7 +789,7 @@ export default function TerminfinderApp() {
           {loadingSpace ? (
             <div className={`${surfaceClass} p-10 rounded-lg flex flex-col items-center justify-center gap-3 text-center`}>
               <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-              <p className="font-pixel text-xs text-muted">Lade Space...</p>
+              <p className="type-heading text-muted">Lade Space...</p>
             </div>
           ) : view === 'create' || isStartPage ? (
             <CreateSpaceForm
@@ -760,7 +802,7 @@ export default function TerminfinderApp() {
             <div className={`${surfaceClass} p-6 rounded-lg text-center space-y-4`}>
               <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
               <div>
-                <h1 className="font-pixel text-base text-[#EDE8DF]">Verbindungsfehler</h1>
+                <h1 className="font-pixel text-base text-ink">Verbindungsfehler</h1>
                 <p className="text-xs text-muted mt-1">{loadError}</p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -770,14 +812,14 @@ export default function TerminfinderApp() {
                     const slug = new URLSearchParams(window.location.search).get('space');
                     fetchSpaceBySlug(slug, { resetMonth: true });
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-amber-500 text-on-accent type-heading"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Erneut versuchen
                 </button>
                 <button
                   type="button"
                   onClick={goToStartPage}
-                  className="px-4 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-[#EDE8DF] font-pixel text-xs"
+                  className="px-4 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-ink type-heading"
                 >
                   Zur Startseite
                 </button>
@@ -787,7 +829,7 @@ export default function TerminfinderApp() {
             <div className={`${surfaceClass} p-6 rounded-lg text-center space-y-4`}>
               <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
               <div>
-                <h1 className="font-pixel text-base text-[#EDE8DF]">Space nicht gefunden</h1>
+                <h1 className="font-pixel text-base text-ink">Space nicht gefunden</h1>
                 <p className="text-xs text-muted mt-1">
                   Der Link <span className="text-amber-300">?space={notFoundSlug}</span> existiert nicht oder wurde gelöscht.
                 </p>
@@ -795,7 +837,7 @@ export default function TerminfinderApp() {
               <button
                 type="button"
                 onClick={goToStartPage}
-                className="px-4 py-2.5 rounded-lg bg-amber-500 text-[#12111C] font-pixel text-xs"
+                className="px-4 py-2.5 rounded-lg bg-amber-500 text-on-accent type-heading"
               >
                 + Neuen Space erstellen
               </button>
@@ -805,7 +847,7 @@ export default function TerminfinderApp() {
               <section className={`${surfaceClass} p-5 rounded-lg shadow-[0_12px_36px_rgba(0,0,0,0.4)]`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h1 className="font-pixel text-lg sm:text-xl leading-snug text-[#EDE8DF] break-words">
+                    <h1 className="font-pixel text-lg sm:text-xl leading-snug text-ink break-words">
                       {space.title}
                     </h1>
                     {space.description && (
@@ -818,39 +860,34 @@ export default function TerminfinderApp() {
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#12111C] font-pixel text-[11px] border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(245,158,11,0.22)] active:translate-y-[1px] transition"
+                    className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-on-accent type-label border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(245,158,11,0.22)] active:translate-y-[1px] transition"
                   >
                     {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
                     {copied ? 'Kopiert!' : 'Einladen'}
                   </button>
                 </div>
 
-                {/* Teilnehmer-Pills */}
+                {/* Teilnehmer-Kürzel und "du: Name · wechseln" in einer Zeile */}
+                {space.participants.length > 0 && (
                 <div className="mt-4 pt-3.5 border-t border-amber-200/10 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-muted">
-                    <Users className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
-                    <span className="font-pixel text-[11px]">
-                      {space.participants.length} Teilnehmer
-                      {silentCount > 0 && activeVotersCount > 0 && (
-                        <span className="font-mono-lofi text-[11px] text-faint">
-                          {' '}
-                          ({activeVotersCount} aktiv)
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex -space-x-0.5 shrink-0">
+                  <div
+                    className="flex gap-[3px] shrink-0"
+                    role="group"
+                    aria-label={`${space.participants.length} Teilnehmer${
+                      silentCount > 0 && activeVotersCount > 0 ? `, ${activeVotersCount} aktiv` : ''
+                    }`}
+                  >
                     {visibleAvatars.map((p) => (
                       <span
                         key={p.id}
                         title={p.name}
                         className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-bold ring-1 ring-surface ${
                           currentUser?.id === p.id
-                            ? 'bg-[#373A54] text-indigo-100 border border-indigo-300/60'
-                            : 'bg-chip text-[#EDE8DF] border border-amber-200/20'
+                            ? 'bg-me text-indigo-100 border border-indigo-300/60'
+                            : 'bg-chip text-ink border border-amber-200/20'
                         }`}
                       >
-                        {p.name.slice(0, 2).toUpperCase()}
+                        {Array.from(p.name).slice(0, 2).join('').toUpperCase()}
                       </span>
                     ))}
                     {hiddenAvatars.length > 0 && (
@@ -862,60 +899,75 @@ export default function TerminfinderApp() {
                       </span>
                     )}
                   </div>
+                  {currentUser && (
+                    // Nur der Name wird bei Platzmangel gekürzt, "wechseln" bleibt immer sichtbar
+                    <span className="min-w-0 flex items-center gap-1 text-xs text-muted">
+                      <span className="min-w-0 truncate">
+                        du: <span className="text-indigo-200">{currentUser.name}</span>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={handleSwitchUser}
+                        className="shrink-0 hover:text-amber-300 underline decoration-amber-400/40 underline-offset-4 transition"
+                      >
+                        wechseln
+                      </button>
+                    </span>
+                  )}
                 </div>
+                )}
               </section>
 
               {/* SCHNELL-LOGIN */}
               {!currentUser && (
                 <form
                   onSubmit={handleJoin}
-                  className={`${surfaceClass} border-amber-400/30 p-5 rounded-lg space-y-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.4),inset_0_0_24px_rgba(245,158,11,0.04)]`}
+                  className={`${surfaceClass} border-amber-400/30 p-4 rounded-lg space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.4),inset_0_0_24px_rgba(245,158,11,0.04)]`}
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 font-pixel text-sm text-amber-300">
-                      <Sparkles className="w-4 h-4 text-amber-400" />
-                      <span>Wie heißt du?</span>
-                    </div>
-                    <p className="text-xs text-muted leading-relaxed">
-                      Danach kannst du im Kalender deine Tage eintragen.
-                    </p>
-                  </div>
-
-                  <input
-                    type="text"
-                    required
-                    placeholder="Dein Vorname..."
-                    maxLength={40}
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
-                  />
+                  <label htmlFor="join-name" className="block type-heading text-amber-300">
+                    Wie heißt du?
+                  </label>
 
                   {space.hasPin && (
                     <input
                       type="password"
                       inputMode="numeric"
                       required
-                      placeholder="Space-PIN eingeben"
+                      aria-label="Space-PIN"
+                      placeholder="Space-PIN"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-[#EDE8DF] placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
                     />
                   )}
+
+                  {/* Name und Knopf in einer Zeile */}
+                  <div className="flex gap-2">
+                    <input
+                      id="join-name"
+                      type="text"
+                      required
+                      placeholder="Dein Vorname"
+                      maxLength={40}
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-ink placeholder:text-muted/80 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/30 transition"
+                    />
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="shrink-0 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-on-accent type-heading border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_3px_14px_rgba(245,158,11,0.22)] transition active:translate-y-[1px]"
+                    >
+                      {saving ? '...' : 'Mitmachen'}
+                    </button>
+                  </div>
 
                   {authError && (
                     <p className="text-xs text-rose-300 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 text-rose-400" /> {authError}
                     </p>
                   )}
-
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="w-full py-3 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-[#12111C] font-pixel text-xs tracking-wide border border-amber-300/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_3px_14px_rgba(245,158,11,0.22)] transition active:translate-y-[1px]"
-                  >
-                    {saving ? 'Trete bei...' : 'Jetzt Tage im Kalender wählen'}
-                  </button>
                 </form>
               )}
 
@@ -926,133 +978,191 @@ export default function TerminfinderApp() {
                 currentMonth={currentMonth}
                 onChangeMonth={setCurrentMonth}
                 currentUser={currentUser}
-                votes={space.votes}
-                dayStatsMap={dayStatsMap}
+                votesByDate={votesByDate}
+                participants={space.participants}
+                activeCount={activeVotersCount}
                 highlight={highlight}
-                inspectedDate={inspectedDate}
-                onInspectDate={setInspectedDate}
-                inspectedDayStats={inspectedDayStats}
-                onApplyBatchVote={handleApplyBatchVote}
-                favoriteIso={favoriteIso}
-                onSwitchUser={() => {
-                  localStorage.removeItem(`tf_user_${space.slug}`);
-                  setCurrentUser(null);
-                  setOnlyMyAvailable(false);
-                }}
+                onApplyVote={handleApplyVote}
+                favoriteIsos={favoriteIsos}
+                todayIso={todayIso}
+                onDayOpenChange={setDayOpen}
                 voteError={voteError}
               />
 
-              {/* MEINE TAGE ZUSAMMENFASSUNG */}
-              {currentUser && (
-                <MyDaysSummary
-                  surfaceClass={surfaceClass}
-                  myVotedDays={myVotedDays}
-                  onJumpToDate={jumpToDateMonth}
-                />
-              )}
-
-              {/* LIVE-ERGEBNISLISTE */}
+              {/* LIVE-ERGEBNISLISTE (ausgeblendet, solange ein Tag offen ist) */}
+              {!dayOpen && (
               <section className="space-y-4 pt-2">
-                {currentUser && hasAnyResults && (
-                  <div className="flex items-center justify-end px-1">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h2
+                    className={`type-heading ${
+                      visiblePerfectMatches.length > 0 ? 'text-emerald-300' : 'text-muted'
+                    }`}
+                  >
+                    {visiblePerfectMatches.length > 0 ? 'Alle können' : 'Beste Zeitfenster'}
+                  </h2>
+                  {hasAnyVotes && (
                     <button
                       type="button"
-                      onClick={() => setOnlyMyAvailable((prev) => !prev)}
-                      aria-pressed={onlyMyAvailable}
-                      className={`inline-flex items-center gap-1.5 font-pixel text-[10px] px-2.5 py-1 rounded-md border transition ${
-                        onlyMyAvailable
-                          ? 'bg-[#2B2E42] text-indigo-100 border-indigo-300/60'
+                      onClick={() => setFiltersOpen((prev) => !prev)}
+                      aria-expanded={filtersOpen}
+                      aria-controls="result-filters"
+                      className={`relative inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs transition ${
+                        filtersOpen || filterActive
+                          ? 'bg-amber-500/15 text-amber-200 border-amber-400/50'
                           : 'bg-well/75 text-muted border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
                       }`}
                     >
-                      <Filter className="w-3 h-3" />
-                      <span>{onlyMyAvailable ? 'Nur meine: An' : 'Nur meine'}</span>
+                      <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                      Filter
+                      {filterActive && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-label="(aktiv)" />
+                      )}
                     </button>
+                  )}
+                </div>
+
+                {hasAnyVotes && filtersOpen && (
+                  <div
+                    id="result-filters"
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-amber-200/15 bg-surface/60"
+                  >
+                    {/* Mindestdauer als eine zusammenhängende Leiste, "Std." nur einmal */}
+                    <div className="inline-flex items-center gap-2 type-label text-muted">
+                      <span id="min-hours-label">Mind.</span>
+                      <div
+                        role="group"
+                        aria-labelledby="min-hours-label"
+                        className="inline-flex rounded-md border border-amber-200/15 bg-well/75 overflow-hidden divide-x divide-amber-200/10"
+                      >
+                        {MIN_HOURS_OPTIONS.map((h) => (
+                          <button
+                            key={h}
+                            type="button"
+                            aria-pressed={minHours === h}
+                            aria-label={`Mindestens ${h} ${h === 1 ? 'Stunde' : 'Stunden'}`}
+                            onClick={() => setMinHours(h)}
+                            className={`w-11 h-11 type-label transition ${
+                              minHours === h
+                                ? 'bg-amber-500/20 text-amber-200'
+                                : 'text-muted hover:text-amber-300 hover:bg-well-hover/60'
+                            }`}
+                          >
+                            {h}
+                          </button>
+                        ))}
+                      </div>
+                      <span aria-hidden="true">Std.</span>
+                    </div>
+                    {currentUser && (
+                      <button
+                        type="button"
+                        onClick={() => setOnlyMyAvailable((prev) => !prev)}
+                        aria-pressed={onlyMyAvailable}
+                        className={`inline-flex items-center gap-1.5 h-11 type-label px-2.5 rounded-md border transition ${
+                          onlyMyAvailable
+                            ? 'bg-amber-500/20 text-amber-200 border-amber-400/60'
+                            : 'bg-well/75 text-muted border-amber-200/15 hover:text-amber-300 hover:border-amber-400/40'
+                        }`}
+                      >
+                        <Filter className="w-3 h-3" aria-hidden="true" />
+                        <span>Nur meine</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
                 {!hasAnyResults ? (
                   <div className="text-center py-8 px-4 rounded-lg border border-dashed border-amber-200/20 bg-surface/50 text-xs sm:text-sm text-muted">
-                    Noch keine kommenden Tage eingetragen. Markiere oben im Kalender deine verfügbaren Tage!
+                    {hasAnyVotes && minHours > 1
+                      ? `Noch kein Zeitfenster von mindestens ${minHours} Stunden, in dem jemand kann.`
+                      : 'Noch keine kommenden Zeiten eingetragen. Tippe oben im Kalender auf einen Tag und trage ein, wann du kannst!'}
                   </div>
                 ) : !hasVisibleResults ? (
                   <div className="text-center py-6 px-4 rounded-lg border border-dashed border-amber-200/20 bg-surface/50 text-xs text-muted space-y-2">
-                    <p>Keine Treffer für deine verfügbaren Tage.</p>
+                    <p>Keine Zeitfenster, in denen du die ganze Zeit kannst.</p>
                     <button
                       type="button"
                       onClick={() => setOnlyMyAvailable(false)}
-                      className="font-pixel text-[10px] text-amber-300 underline underline-offset-4"
+                      className="type-label text-amber-300 underline underline-offset-4"
                     >
-                      Alle Tage anzeigen
+                      Alle Zeitfenster anzeigen
                     </button>
                   </div>
                 ) : (
                   <>
-                    {visiblePerfectMatches.length > 0 && (
+                    {shownPerfectMatches.length > 0 && (
                       <div className="space-y-2.5">
-                        <div className="flex items-center gap-2 px-1 text-emerald-300">
-                          <Trophy className="w-4 h-4 text-amber-400" />
-                          <h2 className="font-pixel text-xs uppercase tracking-wider">
-                            100 % Match · Alle können!
-                          </h2>
-                        </div>
-
-                        {visiblePerfectMatches.slice(0, shownPerfect).map((item) => (
+                        {shownPerfectMatches.map((item) => (
                           <ResultCard
-                            key={item.iso}
+                            key={item.key}
                             item={item}
-                            isTop={item.iso === favoriteIso}
+                            isTop={favoriteKeys.has(item.key)}
+                            isTie={isFavoriteTie}
                             isPerfect
-                            onJumpToDate={() => jumpToDateMonth(item.iso)}
+                            onJumpToDate={() => openDayInCalendar(item.iso, item.start, item.end)}
                           />
                         ))}
-                        {visiblePerfectMatches.length > shownPerfect && (
-                          <button
-                            type="button"
-                            onClick={() => setShownPerfect((n) => n + RESULTS_STEP)}
-                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
-                          >
-                            Mehr anzeigen ({visiblePerfectMatches.length - shownPerfect} weitere)
-                          </button>
-                        )}
                       </div>
                     )}
 
-                    {visibleAlternatives.length > 0 && (
+                    {shownAlternatives.length > 0 && (
                       <div className="space-y-2.5">
-                        <h2 className="px-1 font-pixel text-xs uppercase tracking-wider text-muted">
-                          {visiblePerfectMatches.length > 0 ? 'Weitere Tage' : 'Beste Tage'}
-                        </h2>
+                        {/* Ohne "Alle können"-Gruppe steht "Beste Zeitfenster" schon oben */}
+                        {visiblePerfectMatches.length > 0 && (
+                          <h2 className="px-1 pt-2 type-heading text-muted">Weitere Zeitfenster</h2>
+                        )}
 
-                        {visibleAlternatives.slice(0, shownOthers).map((item) => (
+                        {shownAlternatives.map((item) => (
                           <ResultCard
-                            key={item.iso}
+                            key={item.key}
                             item={item}
-                            isTop={item.iso === favoriteIso}
+                            isTop={favoriteKeys.has(item.key)}
+                            isTie={isFavoriteTie}
                             isPerfect={false}
-                            onJumpToDate={() => jumpToDateMonth(item.iso)}
+                            onJumpToDate={() => openDayInCalendar(item.iso, item.start, item.end)}
                           />
                         ))}
-                        {visibleAlternatives.length > shownOthers && (
-                          <button
-                            type="button"
-                            onClick={() => setShownOthers((n) => n + RESULTS_STEP)}
-                            className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
-                          >
-                            Mehr anzeigen ({visibleAlternatives.length - shownOthers} weitere)
-                          </button>
-                        )}
                       </div>
+                    )}
+
+                    {hiddenResultCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShownResults((n) => n + RESULTS_STEP)}
+                        className="w-full py-2.5 rounded-lg border border-amber-200/15 text-xs text-muted hover:text-amber-300 hover:border-amber-400/40 transition"
+                      >
+                        Mehr anzeigen ({hiddenResultCount} weitere)
+                      </button>
                     )}
                   </>
                 )}
               </section>
+              )}
             </>
           )}
 
           <footer className="pt-3 pb-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-muted">
-            <span>☕ Spätabends planen · Live-Sync</span>
-            <span aria-hidden="true">·</span>
+            {/* "Neuer Space" war früher oben im Kopf */}
+            {/* Im Formular steht "Zurück zum Space" schon oben im Kopf */}
+            {space.id && !loadingSpace && view !== 'create' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateError('');
+                    setAuthError('');
+                    // Sonst öffnet der Kalender beim Zurückkommen den zuletzt angesprungenen Tag erneut
+                    setHighlight(null);
+                    setView('create');
+                    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+                  }}
+                  className="hover:text-amber-300 underline underline-offset-4"
+                >
+                  + Neuen Space erstellen
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <a
               href="/datenschutz.html"
               target="_blank"

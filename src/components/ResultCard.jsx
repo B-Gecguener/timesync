@@ -1,28 +1,36 @@
 /*
- * Result for a single day: how many can make it, a progress bar,
- * the "Favorit" badge and each person's vote.
- * Used in the ranking and when a visitor taps a day in the calendar.
+ * Result for one time slot of a day: date and time in one line, how many can come,
+ * a chip (with their available hours) for each person who can make the whole slot,
+ * and one line for everyone else (can't / only partly / no answer yet).
+ * The favourite gets the same trophy as in the calendar and a faint amber border; several
+ * equally good dates all get it, marked "Gleichstand".
+ * "Alle bisher": everyone who has voted can make it, but not everyone has voted yet.
+ * Used in the ranking list.
  */
 
 import React from 'react';
 import { Trophy } from 'lucide-react';
 import { STATUS_CONFIG } from '../constants/voting';
 
-export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
-  const denominator = item.activeVotersCount || item.totalParticipants || 1;
-  const preferredPct = (item.preferred / denominator) * 100;
-  const maybePct = (item.maybe / denominator) * 100;
+export default function ResultCard({ item, isTop, isTie = false, isPerfect, onJumpToDate }) {
+  // Immer die ganze Gruppe zählen; wer noch fehlt, steht unten unter "Keine Angabe"
+  const availabilityLabel = item.isAllSoFar
+    ? `Alle bisher (${item.availableCount} von ${item.totalParticipants})`
+    : `${item.availableCount} von ${item.totalParticipants}`;
 
-  const availabilityLabel =
-    item.silentCount > 0 && item.activeVotersCount > 0
-      ? `${item.availableCount} von ${item.activeVotersCount} Abstimmenden verfügbar`
-      : `${item.availableCount} von ${item.totalParticipants} verfügbar`;
+  const available = item.details.filter((p) => p.status === 'preferred' || p.status === 'maybe');
+  const namesWith = (test) => item.details.filter(test).map((p) => p.name).join(', ');
+  const others = [
+    { key: 'unavailable', label: 'Kann nicht', names: namesWith((p) => p.status === 'unavailable'), className: 'text-rose-300' },
+    { key: 'partial', label: 'Teilweise', names: namesWith((p) => p.status === 'partial'), className: '' },
+    { key: 'none', label: 'Keine Angabe', names: namesWith((p) => !p.status), className: '' },
+  ].filter((group) => group.names);
 
   return (
     <div
       onClick={onJumpToDate}
       role={onJumpToDate ? 'button' : undefined}
-      title={onJumpToDate ? 'Im Kalender zeigen' : undefined}
+      title={onJumpToDate ? 'Tag im Kalender öffnen' : undefined}
       tabIndex={onJumpToDate ? 0 : undefined}
       onKeyDown={(e) => {
         if (onJumpToDate && (e.key === 'Enter' || e.key === ' ')) {
@@ -30,66 +38,76 @@ export default function ResultCard({ item, isTop, isPerfect, onJumpToDate }) {
           onJumpToDate();
         }
       }}
-      className={`p-4 rounded-lg border backdrop-blur-md transition ${
-        onJumpToDate
-          ? 'group cursor-pointer hover:border-amber-400/50 focus-visible:outline-2 focus-visible:outline-indigo-300/70'
-          : ''
+      className={`px-4 py-3.5 rounded-lg border backdrop-blur-md transition space-y-2.5 ${
+        onJumpToDate ? 'cursor-pointer hover:border-amber-400/60' : ''
       } ${
         isPerfect
           ? 'border-emerald-400/40 bg-emerald-950/25 shadow-[0_0_24px_rgba(52,211,153,0.08)]'
-          : 'bg-surface/75 border-amber-200/15'
+          : isTop
+            ? 'bg-surface/75 border-amber-400/45'
+            : 'bg-surface/75 border-amber-200/15'
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-sm text-[#EDE8DF]">{item.label}</span>
-            {isTop && (
-              <span className="font-pixel text-[10px] uppercase px-2 py-0.5 rounded-md inline-flex items-center gap-1 bg-amber-500/15 text-amber-300 border border-amber-400/40">
-                <Trophy className="w-3 h-3" />
-                Favorit
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted mt-1">
-            {availabilityLabel}
-            {item.preferred > 0 && ` · ${item.preferred}× bevorzugt`}
-            {item.silentCount > 0 &&
-              item.activeVotersCount > 0 &&
-              ` · ${item.silentCount} ohne Stimme`}
-          </p>
-        </div>
+      {/* Auf schmalen Handys rutscht die Anzahl in die nächste Zeile, statt den Titel zu quetschen */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="inline-flex items-center gap-2 font-bold text-sm text-ink">
+          {isTop && (
+            <span
+              title={isTie ? 'Favorit (Gleichstand)' : 'Favorit'}
+              className="shrink-0 w-5 h-5 rounded-full bg-amber-400 text-on-accent inline-flex items-center justify-center shadow-[0_1px_4px_rgba(0,0,0,0.5)]"
+            >
+              <Trophy className="w-3 h-3" aria-hidden="true" />
+              <span className="sr-only">Favorit:</span>
+            </span>
+          )}
+          <span className={isPerfect ? 'text-emerald-100' : ''}>
+            <span className="whitespace-nowrap">{item.label}</span> ·{' '}
+            <span className="whitespace-nowrap">{item.timeLabel}</span>
+          </span>
+        </span>
+        <span
+          className={`shrink-0 text-xs tabular-nums whitespace-nowrap ${
+            isPerfect || item.isAllSoFar ? 'text-emerald-200' : 'text-muted'
+          }`}
+        >
+          {isTop && isTie && <span className="text-amber-300">Gleichstand · </span>}
+          {availabilityLabel}
+        </span>
       </div>
 
-      <div className="w-full h-2.5 rounded-sm bg-well border border-amber-200/10 p-[1px] overflow-hidden flex gap-[1px] mt-3">
-        <div
-          style={{ width: `${preferredPct}%` }}
-          className="bg-emerald-400/90 h-full transition-all duration-300"
-        />
-        <div
-          style={{ width: `${maybePct}%` }}
-          className="bg-yellow-400/80 h-full transition-all duration-300"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 mt-3">
-        {item.details.map((person) => {
-          const cfg = person.status ? STATUS_CONFIG[person.status] : null;
+      {/* Nur wer im ganzen Zeitfenster kann, mit seinen Stunden an diesem Tag */}
+      <div className="flex flex-wrap gap-1.5">
+        {available.map((person) => {
+          const cfg = STATUS_CONFIG[person.status];
+          const Icon = cfg.icon;
           return (
             <span
               key={person.id}
-              className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
-                cfg
-                  ? cfg.badgeClass
-                  : 'bg-well/70 text-faint border border-amber-200/10'
-              }`}
+              title={cfg.label}
+              className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md ${cfg.badgeClass}`}
             >
+              <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{cfg.label}:</span>
               {person.name}
-              {cfg && <span className="opacity-80">({cfg.short})</span>}
+              {person.hoursText && <span className="opacity-80 tabular-nums">{person.hoursText}</span>}
             </span>
           );
         })}
       </div>
+
+      {/* Alle anderen in einer ruhigen Zeile statt grauer Chips */}
+      {others.length > 0 && (
+        <p className="text-xs text-muted leading-relaxed">
+          {others.map((group, i) => (
+            <React.Fragment key={group.key}>
+              {i > 0 && ' · '}
+              <span className={group.className}>
+                {group.label}: {group.names}
+              </span>
+            </React.Fragment>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

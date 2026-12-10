@@ -11,13 +11,17 @@
   /* Standardwerte (Rainy Night), bis die Stimmung aus src/constants/moods.js gesetzt ist */
   --c-page: #12111C;
   --c-muted: #9E98B3;
-  --c-faint: #6E6882;
+  --c-faint: #8A84A0;
   --c-well: #0D0C14;
   --c-well-hover: #222034;
   --c-surface: #171624;
   --c-header: #13121E;
   --c-bar: #141320;
   --c-chip: #262338;
+  /* Feste Farben (gleich in allen Stimmungen) */
+  --c-ink: #EDE8DF;       /* normaler Text */
+  --c-on-accent: #12111C; /* Text auf Amber-Knöpfen und dem Favorit-Punkt */
+  --c-me: #373A54;        /* "Du": eigenes Kürzel; Indigo steht immer für dich und deine Auswahl */
 }
 
 @theme inline {
@@ -29,15 +33,24 @@
   --color-chrome: var(--c-header);
   --color-bar: var(--c-bar);
   --color-chip: var(--c-chip);
+  --color-ink: var(--c-ink);
+  --color-on-accent: var(--c-on-accent);
+  --color-me: var(--c-me);
 }
 
 @layer base {
   body {
     font-family: 'JetBrains Mono', monospace;
     background-color: var(--c-page, #12111C);
-    color: #EDE8DF;
+    color: var(--c-ink);
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* Ein Fokus-Stil für alles, was man mit der Tastatur erreicht (Amber = Aktion) */
+  :focus-visible {
+    outline: 2px solid rgb(251 191 36 / 0.7);
+    outline-offset: 2px;
   }
 }
 
@@ -47,6 +60,27 @@
 
 .font-mono-lofi {
   font-family: 'JetBrains Mono', monospace;
+}
+
+/*
+ * Zwei Größen für Pixel-Beschriftungen (Titel wie App-Name und Space-Name sind eigene Größen):
+ * type-heading: Abschnitts-Überschriften und große Hauptknöpfe
+ * type-label:   Knöpfe, Chips, Spaltenköpfe, Formular-Beschriftungen
+ */
+@utility type-heading {
+  font-family: 'Silkscreen', monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@utility type-label {
+  font-family: 'Silkscreen', monospace;
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 @keyframes lofiRainFall {

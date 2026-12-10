@@ -2,7 +2,14 @@
  * Purely decorative background: gradient, window with skyline and rain,
  * plant, coffee mug and a scanline overlay.
  * The mood (colours for gradient and illustration) comes from src/constants/moods.js.
+ *
+ * Both fixed layers are as tall as the LARGEST viewport (100lvh, browser bar hidden), not
+ * inset-0: on phones the address bar hides while scrolling and the screen gets taller, and an
+ * inset-0 layer kept its old height for a moment, leaving a dark band with a hard edge at the bottom.
  */
+
+// 100lvh, wo unterstützt; sonst greift h-screen (100vh ist am Handy ebenfalls die große Höhe)
+const FULL_HEIGHT = { height: '100lvh' };
 
 import React from 'react';
 
@@ -24,8 +31,8 @@ export default function TwilightBackground({ mood }) {
       {/* Full-Viewport Cozy Twilight Background */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 -z-10 overflow-hidden pointer-events-none transition-colors duration-700"
-        style={{ background: sc.page }}
+        className="fixed inset-x-0 top-0 h-screen -z-10 overflow-hidden pointer-events-none transition-colors duration-700"
+        style={{ ...FULL_HEIGHT, background: sc.page }}
       >
         <div
           className="absolute inset-0 transition-opacity duration-700"
@@ -123,8 +130,9 @@ export default function TwilightBackground({ mood }) {
       {/* CRT Scanline & Vignette Overlay */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-50"
+        className="pointer-events-none fixed inset-x-0 top-0 h-screen z-50"
         style={{
+          ...FULL_HEIGHT,
           backgroundImage:
             'repeating-linear-gradient(0deg, rgba(237, 232, 223, 0.03) 0px, rgba(237, 232, 223, 0.03) 1px, transparent 1px, transparent 3px)',
           boxShadow: `inset 0 0 110px ${sc.vignette}`,
