@@ -4,13 +4,14 @@
  * - Creates groups, handles joining and saves votes (Supabase functions)
  * - Reloads in the background when someone else makes a change (Realtime Broadcast)
  * - Remembers who you are in each group (localStorage, including the group PIN)
+ * - Remembers which groups this browser has opened ("Deine Spaces" on the start page)
  * - Calculates the ranking of the best upcoming time slots (1-hour steps)
  * - Renders the header, group info, join form, results and error screens
  */
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   Calendar, Share2, Check, AlertCircle,
-  CloudRain, Gamepad2, Mountain, Loader2, RefreshCw, SlidersHorizontal, Filter
+  CloudRain, Gamepad2, Mountain, Loader2, RefreshCw, SlidersHorizontal, Filter, ChevronLeft
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -27,6 +28,10 @@ import TwilightBackground from './components/TwilightBackground';
 import CreateSpaceForm from './components/CreateSpaceForm';
 import CalendarGrid from './components/CalendarGrid';
 import ResultCard from './components/ResultCard';
+import SavedSpacesList from './components/SavedSpacesList';
+import useSavedSpaces from './hooks/useSavedSpaces';
+import { storage, userKey } from './utils/storage';
+import { saveSpace, markSpaceExpired, removeSavedSpace } from './utils/savedSpaces';
 
 // Symbol im Mood-Knopf, passend zur Stimmung (nach id, nicht nach Position in der Liste)
 const MOOD_ICONS = { night: CloudRain, gameboy: Gamepad2, slate: Mountain };
@@ -83,37 +88,7 @@ const toSpace = (data) => {
   };
 };
 
-// localStorage kann werfen (z. B. Cookies/Websitedaten blockiert, privater Modus).
-// Dann hält die App die Anmeldung nur im Speicher (bis zum Neuladen), statt abzustürzen.
-const memoryStore = new Map();
-const storage = {
-  get(key) {
-    if (memoryStore.has(key)) return memoryStore.get(key);
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, value);
-      memoryStore.delete(key);
-    } catch {
-      memoryStore.set(key, value);
-    }
-  },
-  remove(key) {
-    memoryStore.delete(key);
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // nichts zu tun
-    }
-  },
-};
-
-const userKey = (slug) => `tf_user_${slug}`;
+// storage und userKey: siehe utils/storage.js
 
 const readSavedPin = (slug) => {
   try {
@@ -199,6 +174,9 @@ export default function TerminfinderApp() {
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef(null);
 
+  // "Deine Spaces": in diesem Browser geöffnete Spaces
+  const savedSpaces = useSavedSpaces();
+
   const activeSlugRef = useRef(null); // Space, den der Nutzer gerade sehen will
   const requestIdRef = useRef(0); // nur die neueste Anfrage darf den State setzen
   const loadingRef = useRef(false);
@@ -271,10 +249,16 @@ export default function TerminfinderApp() {
         syncedVotesRef.current = {};
         setSpace(NO_SPACE);
         setNotFoundSlug(slug);
+        markSpaceExpired(slug);
         return;
       }
 
       const nextSpace = toSpace(data);
+      // In "Deine Spaces" eintragen (Titel aktuell halten, nur echtes Öffnen zählt als "zuletzt")
+      saveSpace(
+        { slug: nextSpace.slug, title: nextSpace.title, hasPin: nextSpace.hasPin },
+        { touch: !silent }
+      );
       syncedVotesRef.current = nextSpace.votes;
       setSpace(nextSpace);
       setNotFoundSlug(null);
@@ -302,7 +286,25 @@ export default function TerminfinderApp() {
     window.history.pushState({}, '', nextUrl.toString());
     setView('vote');
     fetchSpaceBySlug(null, { resetMonth: true });
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   };
+
+  // Space aus "Deine Spaces" öffnen
+  const openSpace = (slug) => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('space', slug);
+    window.history.pushState({}, '', nextUrl.toString());
+    setView('vote');
+    fetchSpaceBySlug(slug, { resetMonth: true });
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  };
+
+  // Link zur Startseite (für Strg/Cmd-Klick und als echtes Link-Ziel)
+  const startPageHref = (() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('space');
+    return url.pathname + url.search;
+  })();
 
   // Beim ersten Laden & bei Browser Zurück/Vorwärts URL prüfen
   useEffect(() => {
@@ -498,6 +500,7 @@ export default function TerminfinderApp() {
       setLoadingSpace(false);
       syncedVotesRef.current = {};
       setSpace(toSpace(created));
+      saveSpace({ slug: created.slug, title: created.title, hasPin: created.has_pin });
 
       setCurrentMonth(parseMonthKey(created.start_month));
       setCurrentUser(null);
@@ -724,6 +727,9 @@ export default function TerminfinderApp() {
 
   // Ohne geöffneten Space ist das Formular die Startseite
   const isStartPage = !space.id && !loadError && !notFoundSlug;
+  // Überall außer auf der Startseite selbst führt das Logo dorthin zurück
+  const showHomeLink = !isStartPage;
+  const notFoundIsSaved = !!notFoundSlug && savedSpaces.some((s) => s.slug === notFoundSlug);
 
   // Der Favorit ist das beste kommende Zeitfenster, unabhängig vom Filter "Nur meine"
   // Bei Gleichstand (gleich viele Leute, gleich lang, gleich viele "Bevorzugt") gibt es mehrere
@@ -751,12 +757,34 @@ export default function TerminfinderApp() {
         <div className="sticky top-0 sm:top-4 z-20 max-w-lg mx-auto sm:px-4">
         <header className="bg-chrome/85 backdrop-blur-md border-b sm:border border-amber-200/15 sm:rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
           <div className="px-4 h-14 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
-              <span className="font-pixel text-base sm:text-lg tracking-tight text-ink">
-                TimeSync
-              </span>
-            </div>
+            {showHomeLink ? (
+              // Im Space: Logo führt zur Startseite mit "Deine Spaces"
+              <a
+                href={startPageHref}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault();
+                  setCreateError('');
+                  goToStartPage();
+                }}
+                aria-label="Zur Startseite mit deinen Spaces"
+                title="Deine Spaces"
+                className="group -ml-2 h-11 pl-1 pr-2 flex items-center gap-1.5 rounded-lg hover:bg-well/60 transition"
+              >
+                <ChevronLeft className="w-4 h-4 text-muted group-hover:text-amber-300 shrink-0" aria-hidden="true" />
+                <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="font-pixel text-base sm:text-lg tracking-tight text-ink pl-1">
+                  TimeSync
+                </span>
+              </a>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <Calendar className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="font-pixel text-base sm:text-lg tracking-tight text-ink">
+                  TimeSync
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               {/* Nur im Formular: zurück zum offenen Space ("+ Neuen Space" steht im Footer) */}
@@ -800,12 +828,21 @@ export default function TerminfinderApp() {
               <p className="type-heading text-muted">Lade Space...</p>
             </div>
           ) : view === 'create' || isStartPage ? (
-            <CreateSpaceForm
-              surfaceClass={surfaceClass}
-              saving={saving}
-              createError={createError}
-              onCreateSpace={handleCreateSpace}
-            />
+            <>
+              {isStartPage && (
+                <SavedSpacesList
+                  spaces={savedSpaces}
+                  surfaceClass={surfaceClass}
+                  onOpenSpace={openSpace}
+                />
+              )}
+              <CreateSpaceForm
+                surfaceClass={surfaceClass}
+                saving={saving}
+                createError={createError}
+                onCreateSpace={handleCreateSpace}
+              />
+            </>
           ) : loadError ? (
             <div className={`${surfaceClass} p-6 rounded-lg text-center space-y-4`}>
               <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
@@ -842,13 +879,27 @@ export default function TerminfinderApp() {
                   Der Link <span className="text-amber-300">?space={notFoundSlug}</span> existiert nicht oder wurde gelöscht.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={goToStartPage}
-                className="px-4 py-2.5 rounded-lg bg-amber-500 text-on-accent type-heading"
-              >
-                + Neuen Space erstellen
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={goToStartPage}
+                  className="px-4 py-2.5 rounded-lg bg-amber-500 text-on-accent type-heading"
+                >
+                  {savedSpaces.some((s) => !s.expired) ? 'Zu deinen Spaces' : '+ Neuen Space erstellen'}
+                </button>
+                {notFoundIsSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeSavedSpace(notFoundSlug);
+                      goToStartPage();
+                    }}
+                    className="px-4 py-2.5 rounded-lg bg-well/80 border border-amber-200/15 text-muted hover:text-ink type-heading"
+                  >
+                    Aus Liste entfernen
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <>
